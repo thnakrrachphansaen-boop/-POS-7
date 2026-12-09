@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Banknote, CheckCircle2, Delete, Plus, QrCode, Split} from 'lucide-react';
+import {Banknote, CheckCircle2, Delete, QrCode, Split} from 'lucide-react';
 import type {MediaSettings, PaymentMethod, Transaction} from '../types/pos';
 import {formatBaht, formatThaiDateTime, getPaymentMethodLabel} from '../utils/format';
 import {playClearBeep, playKeypadBeep} from '../utils/sound';
@@ -89,18 +89,6 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     setAccumulatedItems((prev) => [...prev, currentEntry]);
     setInputStr('0');
   }, [currentEntry, soundEnabled]);
-
-  const handleQuickAdd = useCallback(
-    (amount: number) => {
-      playKeypadBeep(soundEnabled);
-      setInputStr((prev) => {
-        const cur = parseFloat(prev) || 0;
-        const next = Math.round((cur + amount) * 100) / 100;
-        return next % 1 === 0 ? String(next) : next.toFixed(2);
-      });
-    },
-    [soundEnabled],
-  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -221,27 +209,34 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           </div>
         </div>
 
-        {/* Quick Fare Chips + Add Item (Spacious 5-column strip) */}
-        <div className="grid grid-cols-5 gap-2">
-          {[20, 50, 100, 500].map((val) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => handleQuickAdd(val)}
-              className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/50 hover:bg-[#EAFBF1] text-xs sm:text-sm font-display font-semibold text-[#1A1D1F] tabular-nums pos-key cursor-pointer"
-            >
-              +{val}
-            </button>
-          ))}
+        {/* Payment Methods moved to the top action row */}
+        <div className="grid grid-cols-3 gap-2.5 pt-0.5">
           <button
             type="button"
-            onClick={handleAddItem}
-            disabled={currentEntry <= 0}
-            className="h-11 rounded-xl bg-[#EAFBF1] border border-[#00B14F]/30 hover:bg-[#D7F5E3] disabled:opacity-45 text-xs sm:text-sm font-display font-bold text-[#00883D] flex items-center justify-center gap-0.5 pos-key cursor-pointer whitespace-nowrap"
-            title="บวกเพิ่มรายการถัดไป"
+            disabled={totalDue <= 0}
+            onClick={() => onCheckout(totalDue, 'cash')}
+            className="h-14 rounded-2xl bg-white border border-emerald-200 hover:bg-emerald-50 text-xs sm:text-sm font-display font-bold text-[#1A1D1F] flex items-center justify-center gap-1.5 disabled:opacity-45 pos-key cursor-pointer whitespace-nowrap px-2"
           >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>บวก</span>
+            <Banknote className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>เงินสด</span>
+          </button>
+          <button
+            type="button"
+            disabled={totalDue <= 0}
+            onClick={() => onCheckout(totalDue, 'promptpay')}
+            className="h-14 rounded-2xl bg-[#EAFBF1] border border-[#00B14F]/40 hover:bg-[#D7F5E3] text-xs sm:text-sm font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 disabled:opacity-45 pos-key cursor-pointer whitespace-nowrap px-2"
+          >
+            <QrCode className="w-5 h-5 text-[#00883D] shrink-0" />
+            <span>QR พร้อมเพย์</span>
+          </button>
+          <button
+            type="button"
+            disabled={totalDue <= 0}
+            onClick={() => onCheckout(totalDue, 'split')}
+            className="h-14 rounded-2xl bg-white border border-amber-200 hover:bg-amber-50 text-xs sm:text-sm font-display font-bold text-[#1A1D1F] flex items-center justify-center gap-1.5 disabled:opacity-45 pos-key cursor-pointer whitespace-nowrap px-2"
+          >
+            <Split className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>เงินสด+QR</span>
           </button>
         </div>
 
@@ -338,36 +333,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           </button>
         </div>
 
-        {/* Direct Thumb-Zone Payment Channels (Cash / PromptPay QR / Split) */}
-        <div className="grid grid-cols-3 gap-2.5 pt-0.5">
-          <button
-            type="button"
-            disabled={totalDue <= 0}
-            onClick={() => onCheckout(totalDue, 'cash')}
-            className="h-13 sm:h-14 rounded-2xl bg-white border border-slate-200 hover:border-[#00B14F]/50 hover:bg-[#EAFBF1] text-xs sm:text-sm font-display font-bold text-[#1A1D1F] flex items-center justify-center gap-1.5 disabled:opacity-45 pos-key cursor-pointer whitespace-nowrap px-2"
-          >
-            <Banknote className="w-4 h-4 sm:w-5 sm:h-5 text-[#00B14F] shrink-0" />
-            <span>เงินสด</span>
-          </button>
-          <button
-            type="button"
-            disabled={totalDue <= 0}
-            onClick={() => onCheckout(totalDue, 'promptpay')}
-            className="h-13 sm:h-14 rounded-2xl bg-[#EAFBF1] border border-[#00B14F]/40 hover:bg-[#D7F5E3] text-xs sm:text-sm font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 disabled:opacity-45 pos-key cursor-pointer whitespace-nowrap px-2"
-          >
-            <QrCode className="w-4 h-4 sm:w-5 sm:h-5 text-[#00883D] shrink-0" />
-            <span>QR พร้อมเพย์</span>
-          </button>
-          <button
-            type="button"
-            disabled={totalDue <= 0}
-            onClick={() => onCheckout(totalDue, 'split')}
-            className="h-13 sm:h-14 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-xs sm:text-sm font-display font-bold text-[#1A1D1F] flex items-center justify-center gap-1.5 disabled:opacity-45 pos-key cursor-pointer whitespace-nowrap px-2"
-          >
-            <Split className="w-4 h-4 sm:w-5 sm:h-5 text-[#1A1D1F] shrink-0" />
-            <span>เงินสด+QR</span>
-          </button>
-        </div>
+
       </div>
     </div>
   );
