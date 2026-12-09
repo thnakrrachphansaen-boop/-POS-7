@@ -49,6 +49,7 @@ jobs:
       - name: Install matching Capacitor 7 packages
         run: npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
 
+      # Capacitor 7 reads capacitor.config.ts through the TypeScript 5 compiler API.
       - name: Create Android project
         run: |
           npx cap init "Driver POS" com.thanakorn.driverpos --web-dir=dist
