@@ -26,28 +26,27 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          # npm cache disabled because the repository has bun.lock, not package-lock.json.
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # The legacy "tools" package no longer exists in Google's SDK repository.
+          # Capacitor 7 uses Android API 35; do not request the removed legacy "tools" package.
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Install project dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Build web app
         run: npm run build
 
-      - name: Install Capacitor
-        run: npm install --no-save @capacitor/core @capacitor/android @capacitor/cli
+      - name: Install matching Capacitor 7 packages
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
 
       - name: Create Android project
         run: |
