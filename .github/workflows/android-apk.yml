@@ -45,6 +45,7 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      # Keep Capacitor on major 7 so Java 21 and Android API 35 stay compatible.
       - name: Install matching Capacitor 7 packages
         run: npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
 
