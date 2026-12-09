@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Prompt", "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", "Prompt", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-grab-green: #00B14F;
+  --color-grab-dark: #00883D;
+  --color-grab-mint: #EAFBF1;
+  --color-grab-ink: #1A1D1F;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f3f5f7;
+    color: #1a1d1f;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth horizontal marquee animation (compositor-only transform) */
+@keyframes marquee-slide {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee-slow {
+  animation: marquee-slide 26s linear infinite;
+}
+
+.animate-marquee-medium {
+  animation: marquee-slide 16s linear infinite;
+}
+
+.animate-marquee-fast {
+  animation: marquee-slide 9s linear infinite;
+}
+
+@keyframes gentle-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+.animate-gentle-float {
+  animation: gentle-float 3.2s ease-in-out infinite;
+}
+
+@keyframes coin-bob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) rotate(4deg);
+  }
+}
+
+.animate-coin-bob {
+  animation: coin-bob 2.8s ease-in-out infinite;
+}
+
+.animate-coin-bob-delay {
+  animation: coin-bob 3.4s ease-in-out 0.6s infinite;
+}
+
+@keyframes qr-laser-scan {
+  0%, 100% {
+    transform: translate3d(0, -38%, 0);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(0, 38%, 0);
+    opacity: 1;
+  }
+}
+
+.animate-qr-laser {
+  animation: qr-laser-scan 2.2s ease-in-out infinite;
+}
+
+@keyframes wave-glide {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-wave-slow {
+  animation: wave-glide 14s linear infinite;
+}
+
+.animate-wave-fast {
+  animation: wave-glide 9s linear infinite;
+}
+
+.animate-skyline-scroll {
+  animation: wave-glide 18s linear infinite;
+}
+
+.animate-road-scroll {
+  animation: wave-glide 2.2s linear infinite;
+}
+
+@keyframes vehicle-cruise {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(3px, -2px, 0);
+  }
+  50% {
+    transform: translate3d(6px, 0, 0);
+  }
+  75% {
+    transform: translate3d(2px, -1.5px, 0);
+  }
+}
+
+.animate-vehicle-cruise {
+  animation: vehicle-cruise 1.8s ease-in-out infinite;
+}
+
+@keyframes orbit-rotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-orbit-slow {
+  animation: orbit-rotate 18s linear infinite;
+}
+
+.animate-orbit-reverse {
+  animation: orbit-rotate 12s linear infinite reverse;
+}
+
+@keyframes steam-float {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.95);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(3px, -14px, 0) scale(1.08);
+    opacity: 0;
+  }
+}
+
+.animate-steam-1 {
+  animation: steam-float 3s ease-out infinite;
+}
+
+.animate-steam-2 {
+  animation: steam-float 3s ease-out 1.4s infinite;
+}
+
+@keyframes sheen-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  55%, 100% {
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
+  }
+}
+
+.animate-sheen {
+  animation: sheen-sweep 4.5s ease-in-out infinite;
+}
+
+@keyframes pulse-fade-text {
+  0%, 100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  45% {
+    opacity: 0.96;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.25;
+    transform: translate3d(0, 4px, 0);
+  }
+  55% {
+    opacity: 0.96;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-cycle {
+  animation: pulse-fade-text 5s ease-in-out infinite;
+}
+
+.motion-paused,
+.motion-paused * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-slow,
+  .animate-marquee-medium,
+  .animate-marquee-fast,
+  .animate-gentle-float,
+  .animate-coin-bob,
+  .animate-coin-bob-delay,
+  .animate-qr-laser,
+  .animate-wave-slow,
+  .animate-wave-fast,
+  .animate-skyline-scroll,
+  .animate-road-scroll,
+  .animate-vehicle-cruise,
+  .animate-orbit-slow,
+  .animate-orbit-reverse,
+  .animate-steam-1,
+  .animate-steam-2,
+  .animate-sheen,
+  .animate-fade-cycle {
+    animation: none !important;
+  }
+}
+
+/* Grab Driver tactile keypad elevation */
+.pos-key {
+  box-shadow: 0 2px 0 0 rgba(26, 29, 31, 0.08), 0 1px 2px 0 rgba(26, 29, 31, 0.04);
+  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 90ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+}
+
+.pos-key:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 0 rgba(26, 29, 31, 0.08);
+}
+
+.pos-key-grab {
+  box-shadow: 0 3px 0 0 #008037, 0 8px 18px -4px rgba(0, 177, 79, 0.34);
+  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 90ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pos-key-grab:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #008037, 0 2px 6px -1px rgba(0, 177, 79, 0.24);
+}
+
+@keyframes modal-exit-pop {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  30% {
+    transform: scale(1.02) translate3d(0, -6px, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9) translate3d(0, 48px, 0);
+    opacity: 0;
+  }
+}
+
+.animate-modal-exit {
+  animation: modal-exit-pop 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes ripple-burst {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.animate-ripple-burst {
+  animation: ripple-burst 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

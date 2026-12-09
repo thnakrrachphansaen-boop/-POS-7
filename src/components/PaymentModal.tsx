@@ -1,0 +1,823 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  Banknote,
+  Check,
+  CheckCircle2,
+  Download,
+  Eye,
+  EyeOff,
+  Printer,
+  QrCode,
+  Share2,
+  Sparkles,
+  Split,
+  User,
+  X,
+} from 'lucide-react';
+import type {MediaSettings, PaymentMethod, StoreSettings, Transaction} from '../types/pos';
+import {formatBaht, formatThaiDateTime, getPaymentMethodLabel} from '../utils/format';
+import {formatPromptPayDisplay, formatPromptPayMasked} from '../utils/promptpay';
+import {
+  downloadCanvasImage,
+  generatePromptPayCardCanvas,
+  generateReceiptCanvas,
+  shareCanvasImage,
+} from '../utils/slipGenerator';
+import {playClearBeep, playSuccessChime} from '../utils/sound';
+import {PromptPayQr} from './PromptPayQr';
+
+interface PaymentModalProps {
+  isOpen: boolean;
+  totalAmount: number;
+  initialMethod: PaymentMethod;
+  settings: StoreSettings;
+  media?: MediaSettings;
+  now?: Date;
+  onClose: () => void;
+  onComplete: (payload: {
+    method: PaymentMethod;
+    cashReceived: number;
+    changeAmount: number;
+    qrAmount: number;
+    cashPart: number;
+    note?: string;
+  }) => Transaction;
+}
+
+export const PaymentModal: React.FC<PaymentModalProps> = ({
+  isOpen,
+  totalAmount,
+  initialMethod,
+  settings,
+  media,
+  now = new Date(),
+  onClose,
+  onComplete,
+}) => {
+  const [method, setMethod] = useState<PaymentMethod>(initialMethod);
+  const [cashInput, setCashInput] = useState<string>('');
+  const [splitCashInput, setSplitCashInput] = useState<string>('');
+  const [note, setNote] = useState<string>('');
+  const [completedTx, setCompletedTx] = useState<Transaction | null>(null);
+
+  const [isClosingEffect, setIsClosingEffect] = useState<boolean>(false);
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [showFullPromptPay, setShowFullPromptPay] = useState<boolean>(false);
+
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMethod(initialMethod);
+      setCashInput(totalAmount % 1 === 0 ? String(totalAmount) : totalAmount.toFixed(2));
+      const suggestedHalf = Math.floor(totalAmount / 2);
+      setSplitCashInput(suggestedHalf > 0 ? String(suggestedHalf) : '0');
+      setNote('');
+      setCompletedTx(null);
+      setIsClosingEffect(false);
+      setActionFeedback(null);
+      setShowFullPromptPay(false);
+    }
+  }, [isOpen, initialMethod, totalAmount]);
+
+  if (!isOpen) return null;
+
+  const cashReceived = Math.max(0, parseFloat(cashInput) || 0);
+  const cashShort = cashReceived < totalAmount;
+  const changeAmount = cashShort ? 0 : Math.round((cashReceived - totalAmount) * 100) / 100;
+
+  const splitCashVal = Math.max(0, parseFloat(splitCashInput) || 0);
+  const splitCashValid = splitCashVal > 0 && splitCashVal < totalAmount;
+  const splitQrRemaining = Math.max(
+    0,
+    Math.round((totalAmount - Math.min(splitCashVal, totalAmount)) * 100) / 100,
+  );
+
+  const showFeedback = (msg: string) => {
+    setActionFeedback(msg);
+    setTimeout(() => setActionFeedback(null), 2500);
+  };
+
+  const handleConfirmCash = () => {
+    if (cashShort) return;
+    playSuccessChime(settings.soundEnabled);
+    const tx = onComplete({
+      method: 'cash',
+      cashReceived,
+      changeAmount,
+      qrAmount: 0,
+      cashPart: totalAmount,
+      note: note.trim() || undefined,
+    });
+    setCompletedTx(tx);
+  };
+
+  const handleConfirmPromptPay = () => {
+    playSuccessChime(settings.soundEnabled);
+    const tx = onComplete({
+      method: 'promptpay',
+      cashReceived: 0,
+      changeAmount: 0,
+      qrAmount: totalAmount,
+      cashPart: 0,
+      note: note.trim() || undefined,
+    });
+    setCompletedTx(tx);
+  };
+
+  const handleConfirmSplit = () => {
+    if (!splitCashValid) return;
+    playSuccessChime(settings.soundEnabled);
+    const tx = onComplete({
+      method: 'split',
+      cashReceived: splitCashVal,
+      changeAmount: 0,
+      qrAmount: splitQrRemaining,
+      cashPart: splitCashVal,
+      note: note.trim() || undefined,
+    });
+    setCompletedTx(tx);
+  };
+
+  const handlePrintReceipt = () => {
+    window.print();
+  };
+
+  const handleSaveSlipFile = async () => {
+    if (!completedTx || isExporting) return;
+    setIsExporting(true);
+    try {
+      const canvas = await generateReceiptCanvas(completedTx, settings);
+      const fileName = `slip-${completedTx.receiptNo}.png`;
+      const ok = await downloadCanvasImage(canvas, fileName);
+      if (ok) {
+        showFeedback('บันทึกรูปภาพสลิปลงเครื่องเรียบร้อย');
+      } else {
+        showFeedback('ไม่สามารถบันทึกไฟล์ได้ กรุณาลองใหม่อีกครั้ง');
+      }
+    } catch {
+      showFeedback('เกิดข้อผิดพลาดในการสร้างไฟล์สลิป');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleShareSlip = async () => {
+    if (!completedTx || isExporting) return;
+    setIsExporting(true);
+    try {
+      const canvas = await generateReceiptCanvas(completedTx, settings);
+      const fileName = `slip-${completedTx.receiptNo}.png`;
+      const res = await shareCanvasImage(
+        canvas,
+        fileName,
+        `ใบเสร็จรับเงิน ${completedTx.receiptNo}`,
+        `ใบเสร็จรับเงิน Grab Driver POS ยอด ${formatBaht(completedTx.totalAmount)} เลขที่ ${completedTx.receiptNo}`,
+      );
+      showFeedback(res.message);
+    } catch {
+      showFeedback('เกิดข้อผิดพลาดในการแชร์');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleSaveQrCard = async (targetAmount: number) => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const canvas = await generatePromptPayCardCanvas(settings.promptPayId, targetAmount, settings);
+      if (!canvas) {
+        showFeedback('ไม่สามารถสร้างรูปภาพ QR ได้');
+        return;
+      }
+      const fileName = `qr-promptpay-${targetAmount}.png`;
+      const ok = await downloadCanvasImage(canvas, fileName);
+      if (ok) {
+        showFeedback('บันทึกรูปภาพ QR ลงเครื่องเรียบร้อย');
+      } else {
+        showFeedback('ไม่สามารถบันทึกไฟล์ได้ กรุณาลองใหม่อีกครั้ง');
+      }
+    } catch {
+      showFeedback('เกิดข้อผิดพลาดในการบันทึกรูป QR');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleShareQrCard = async (targetAmount: number) => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const canvas = await generatePromptPayCardCanvas(settings.promptPayId, targetAmount, settings);
+      if (!canvas) {
+        showFeedback('ไม่สามารถสร้างรูปภาพ QR ได้');
+        return;
+      }
+      const fileName = `qr-promptpay-${targetAmount}.png`;
+      const res = await shareCanvasImage(
+        canvas,
+        fileName,
+        `QR พร้อมเพย์ ${formatBaht(targetAmount)}`,
+        `QR พร้อมเพย์ ยอดชำระ ${formatBaht(targetAmount)} บัญชี ${settings.promptPayAccountName || settings.storeName}`,
+      );
+      showFeedback(res.message);
+    } catch {
+      showFeedback('เกิดข้อผิดพลาดในการแชร์รูป QR');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleNextCustomerWithEffect = () => {
+    if (isClosingEffect) return;
+    setIsClosingEffect(true);
+    playClearBeep(settings.soundEnabled);
+    setTimeout(() => {
+      onClose();
+    }, 360);
+  };
+
+  const driverName = settings.driverName.trim() || 'ธนากร ราชพันแสน';
+  const driverVehicle = settings.driverSubInfo?.trim() || 'Scoopy-i';
+  const welcomeText = settings.welcomeTitle.trim() || 'ยินดีต้อนรับ';
+  const welcomeSub = settings.welcomeSubtitle.trim() || 'ขอบคุณที่ใช้บริการ';
+
+  const isQrShowing = !completedTx && (method === 'promptpay' || method === 'split');
+
+  const rawMarquee =
+    media?.marqueeText?.trim() ||
+    'สะดวก ปลอดภัย สแกนจ่ายได้ทุกธนาคาร · ตรวจสอบชื่อบัญชีก่อนยืนยันการโอนเงิน · ขอบคุณที่ใช้บริการครับ';
+
+  // Remove "QR พร้อมเพย์" text from the marquee text on the scan screen
+  const marqueeText =
+    rawMarquee
+      .replace(/QR\s*พร้อมเพย์/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim() || 'สะดวก ปลอดภัย สแกนจ่ายได้ทุกธนาคาร · ตรวจสอบยอดเงินก่อนยืนยัน · ขอบคุณที่ใช้บริการครับ';
+
+  const marqueeSpeedClass =
+    media?.marqueeSpeed === 'slow'
+      ? 'animate-marquee-slow'
+      : media?.marqueeSpeed === 'fast'
+        ? 'animate-marquee-fast'
+        : 'animate-marquee-medium';
+
+  return (
+    <div
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 transition-opacity duration-300 ${
+        isClosingEffect ? 'opacity-0' : 'opacity-100'
+      }`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="หน้าต่างรับชำระเงิน"
+    >
+      <div
+        ref={modalRef}
+        className={`w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col relative transition-all ${
+          isClosingEffect ? 'animate-modal-exit' : ''
+        }`}
+      >
+        {/* Top Brand Green Bar */}
+        <div className="h-1.5 w-full bg-[#00B14F] shrink-0" />
+
+        {/* Comprehensive Top Bar Showing All Header Info (Logo, Driver, Vehicle, Date/Time, Welcome) */}
+        <div className="bg-gradient-to-r from-slate-50 via-white to-[#EAFBF1]/60 px-4 sm:px-5 py-3 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+          {/* Left: Framed Logo + Driver Info */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border border-slate-200/90 bg-white shadow-xs flex items-center justify-center overflow-hidden shrink-0">
+              {settings.headerLogoDataUrl ? (
+                <img
+                  src={settings.headerLogoDataUrl}
+                  alt="โลโก้ร้าน"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#EAFBF1] to-white text-[#00B14F]">
+                  <User className="w-6 h-6" />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col items-start justify-center min-w-0">
+              <p className="font-display font-extrabold text-sm sm:text-base text-[#1A1D1F] leading-snug truncate max-w-full">
+                {driverName}
+              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-display font-bold text-xs text-[#00883D] leading-none">
+                  {driverVehicle}
+                </span>
+                <span className="text-slate-300 text-xs">·</span>
+                <time
+                  dateTime={now.toISOString()}
+                  className="text-[10px] sm:text-[11px] font-mono-tabular font-medium text-slate-500 leading-none whitespace-nowrap"
+                >
+                  {formatThaiDateTime(now)}
+                </time>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Welcome Greeting + Close Button */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden xs:flex flex-col items-end text-right">
+              <span className="font-display font-black text-xs sm:text-sm text-[#00883D] leading-tight">
+                {welcomeText}
+              </span>
+              <span className="font-display font-medium text-[10px] text-slate-500 leading-none mt-0.5">
+                {welcomeSub}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNextCustomerWithEffect}
+              aria-label="ปิดหน้าต่าง"
+              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Running Marquee Text Bar Directly Under Driver Info (Active during QR display) */}
+        {isQrShowing && (
+          <div className="w-full bg-[#00883D] text-white py-1.5 px-3 overflow-hidden border-b border-[#007032] flex items-center shrink-0 shadow-2xs select-none">
+            <div className="overflow-hidden flex-1 relative whitespace-nowrap">
+              <div
+                className={`flex w-max whitespace-nowrap will-change-transform ${marqueeSpeedClass}`}
+              >
+                <span className="font-display text-xs font-semibold tracking-wide text-white/95 pr-12">
+                  {marqueeText}
+                </span>
+                <span
+                  className="font-display text-xs font-semibold tracking-wide text-white/95 pr-12"
+                  aria-hidden="true"
+                >
+                  {marqueeText}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Action Status Banner */}
+        <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-3 text-xs shrink-0">
+          <span className="font-display font-semibold text-slate-700">
+            {completedTx ? 'สถานะ: รับชำระเรียบร้อย' : 'เลือกวิธีชำระเงินของลูกค้า'}
+          </span>
+          <span className="font-mono-tabular font-bold text-sm text-[#00883D]">
+            ยอดชำระ: {formatBaht(totalAmount)}
+          </span>
+        </div>
+
+        {/* Toast / Action Feedback */}
+        {actionFeedback && (
+          <div className="bg-[#EAFBF1] border-b border-[#BBF7D0] px-4 py-2 text-center text-xs font-display font-semibold text-[#00883D] flex items-center justify-center gap-1.5 animate-fadeIn">
+            <Check className="w-3.5 h-3.5 stroke-[2.8]" />
+            <span>{actionFeedback}</span>
+          </div>
+        )}
+
+        {/* Content Body */}
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1">
+          {completedTx ? (
+            <div className="flex flex-col items-center text-center py-1">
+              <div className="relative mb-3">
+                <div className="w-16 h-16 rounded-full bg-[#EAFBF1] flex items-center justify-center text-[#00B14F] shadow-xs">
+                  <CheckCircle2 className="w-9 h-9 stroke-[2.2]" />
+                </div>
+                {isClosingEffect && (
+                  <div className="absolute inset-0 rounded-full border-4 border-[#00B14F] animate-ripple-burst" />
+                )}
+              </div>
+
+              <h3 className="font-display font-extrabold text-xl sm:text-2xl text-[#1A1D1F]">
+                บันทึกยอดรับเงินเรียบร้อย
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                เลขที่รายการ {completedTx.receiptNo} · {formatThaiDateTime(completedTx.createdAt)}
+              </p>
+
+              {/* Receipt Breakdown Card */}
+              <div className="w-full mt-4 rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm space-y-2.5 text-left">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-600">ช่องทางชำระเงิน</span>
+                  <span className="font-display font-bold text-[#1A1D1F]">
+                    {getPaymentMethodLabel(completedTx.method)}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-600">ยอดรวมสุทธิ</span>
+                  <span className="font-mono-tabular font-bold text-xl text-[#00B14F]">
+                    {formatBaht(completedTx.totalAmount)}
+                  </span>
+                </div>
+
+                {completedTx.cashPart > 0 && (
+                  <div className="flex justify-between text-xs pt-2 border-t border-slate-200">
+                    <span className="text-slate-500">ชำระด้วยเงินสด</span>
+                    <span className="font-mono-tabular font-semibold text-slate-800">
+                      {formatBaht(completedTx.cashPart)}
+                    </span>
+                  </div>
+                )}
+                {completedTx.qrAmount > 0 && (
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">ชำระด้วย QR พร้อมเพย์</span>
+                    <span className="font-mono-tabular font-semibold text-slate-800">
+                      {formatBaht(completedTx.qrAmount)}
+                    </span>
+                  </div>
+                )}
+                {completedTx.method === 'cash' && (
+                  <>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-500">รับเงินสดมา</span>
+                      <span className="font-mono-tabular text-slate-700">
+                        {formatBaht(completedTx.cashReceived)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm font-bold text-[#00B14F]">
+                      <span>เงินทอน</span>
+                      <span className="font-mono-tabular">{formatBaht(completedTx.changeAmount)}</span>
+                    </div>
+                  </>
+                )}
+                {completedTx.note && (
+                  <div className="flex justify-between text-xs pt-2 border-t border-slate-200">
+                    <span className="text-slate-500">หมายเหตุ</span>
+                    <span className="text-slate-700">{completedTx.note}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Instant Action Toolbar: บันทึกไฟล์ + แชร์ + พิมพ์สลิป */}
+              <div className="w-full grid grid-cols-3 gap-2 mt-4">
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={handleSaveSlipFile}
+                  className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/40 hover:bg-[#EAFBF1] text-xs font-display font-bold text-slate-800 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                  title="บันทึกรูปภาพใบเสร็จลงแกลเลอรี่/เครื่อง"
+                >
+                  <Download className="w-4 h-4 text-[#00B14F]" />
+                  <span>บันทึกไฟล์</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={handleShareSlip}
+                  className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/40 hover:bg-[#EAFBF1] text-xs font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                  title="แชร์ไฟล์ใบเสร็จไปยัง LINE หรือแอพในเครื่อง"
+                >
+                  <Share2 className="w-4 h-4 text-[#00883D]" />
+                  <span>แชร์</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePrintReceipt}
+                  className="h-11 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-display font-semibold text-slate-700 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                >
+                  <Printer className="w-4 h-4 text-slate-500" />
+                  <span>พิมพ์สลิป</span>
+                </button>
+              </div>
+
+              {/* Next Customer Button with Animation Effect */}
+              <button
+                type="button"
+                onClick={handleNextCustomerWithEffect}
+                className="w-full h-13 mt-4 rounded-xl bg-[#00B14F] hover:bg-[#009944] active:scale-[0.99] text-white font-display font-bold text-base flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>รับงาน / ลูกค้าถัดไป</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Payment Method Switcher */}
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mb-4">
+                <button
+                  type="button"
+                  onClick={() => setMethod('cash')}
+                  className={`py-2.5 px-2 rounded-lg text-xs sm:text-sm font-display font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                    method === 'cash'
+                      ? 'bg-white text-[#00883D] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Banknote className="w-4 h-4 text-[#00B14F] shrink-0" />
+                  <span>เงินสด</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMethod('promptpay')}
+                  className={`py-2.5 px-2 rounded-lg text-xs sm:text-sm font-display font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                    method === 'promptpay'
+                      ? 'bg-white text-[#00883D] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <QrCode className="w-4 h-4 text-[#00B14F] shrink-0" />
+                  <span>QR พร้อมเพย์</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMethod('split')}
+                  className={`py-2.5 px-2 rounded-lg text-xs sm:text-sm font-display font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                    method === 'split'
+                      ? 'bg-white text-[#00883D] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Split className="w-4 h-4 text-[#1A1D1F] shrink-0" />
+                  <span>เงินสด+QR</span>
+                </button>
+              </div>
+
+              {/* Method 1: Cash */}
+              {method === 'cash' && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                      จำนวนเงินสดที่รับมา (บาท)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={cashInput}
+                      onChange={(e) => setCashInput(e.target.value)}
+                      className="w-full h-14 px-4 rounded-xl border-2 border-slate-200 focus:border-[#00B14F] focus:outline-none font-mono-tabular font-bold text-2xl text-right text-[#1A1D1F]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCashInput(
+                          totalAmount % 1 === 0 ? String(totalAmount) : totalAmount.toFixed(2),
+                        )
+                      }
+                      className="h-10 rounded-xl bg-[#EAFBF1] hover:bg-[#D7F5E3] text-[#00883D] font-display font-bold text-xs cursor-pointer"
+                    >
+                      พอดี
+                    </button>
+                    {[20, 50, 100, 500, 1000].map((bill) => (
+                      <button
+                        key={bill}
+                        type="button"
+                        onClick={() => setCashInput(String(bill))}
+                        className="h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono-tabular font-semibold text-xs cursor-pointer"
+                      >
+                        ฿{bill}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div
+                    className={`rounded-2xl p-4 flex items-center justify-between border ${
+                      cashShort
+                        ? 'bg-rose-50 border-rose-200 text-rose-700'
+                        : 'bg-[#EAFBF1] border-[#BBF7D0] text-[#00883D]'
+                    }`}
+                  >
+                    <span className="font-display font-semibold text-sm">
+                      {cashShort ? 'ยอดเงินสดยังไม่ครบ' : 'เงินทอนลูกค้า'}
+                    </span>
+                    <span className="font-mono-tabular font-bold text-2xl">
+                      {cashShort
+                        ? `ขาด ${formatBaht(totalAmount - cashReceived)}`
+                        : formatBaht(changeAmount)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <input
+                      type="text"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="หมายเหตุรายการ (ไม่บังคับ)"
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#00B14F] focus:outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={cashShort}
+                    onClick={handleConfirmCash}
+                    className="w-full h-13 rounded-xl bg-[#00B14F] hover:bg-[#009944] disabled:opacity-45 text-white font-display font-bold text-base shadow-sm cursor-pointer"
+                  >
+                    ยืนยันรับเงินสด · {formatBaht(totalAmount)}
+                  </button>
+                </div>
+              )}
+
+              {/* Method 2: PromptPay QR (Scan Screen) */}
+              {method === 'promptpay' && (
+                <div className="flex flex-col items-center space-y-3.5">
+                  <PromptPayQr promptPayId={settings.promptPayId} amount={totalAmount} size={210} />
+
+                  <div className="w-full rounded-2xl bg-gradient-to-br from-slate-50 to-[#EAFBF1]/40 border border-slate-200 px-4 py-3 text-center space-y-1">
+                    <p className="text-sm font-display font-bold text-[#1A1D1F]">
+                      {settings.promptPayAccountName || settings.storeName}
+                    </p>
+                    <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 font-mono-tabular">
+                      <span>เลขพร้อมเพย์:</span>
+                      <span className="font-bold text-slate-700 tracking-wide">
+                        {showFullPromptPay
+                          ? formatPromptPayDisplay(settings.promptPayId)
+                          : formatPromptPayMasked(settings.promptPayId)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowFullPromptPay((prev) => !prev)}
+                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer transition-colors"
+                        title={showFullPromptPay ? 'ซ่อนหมายเลขบางส่วน' : 'แสดงหมายเลขเต็ม'}
+                        aria-label={showFullPromptPay ? 'ซ่อนหมายเลขบางส่วน' : 'แสดงหมายเลขเต็ม'}
+                      >
+                        {showFullPromptPay ? (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5 text-[#00883D]" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-lg font-mono-tabular font-extrabold text-[#00B14F] pt-0.5">
+                      ยอดสแกนจ่าย {formatBaht(totalAmount)}
+                    </p>
+                  </div>
+
+                  {/* QR Image Quick Actions (บันทึกไฟล์ QR & แชร์) */}
+                  <div className="w-full grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => handleSaveQrCard(totalAmount)}
+                      className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs sm:text-sm font-display font-bold text-slate-800 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                      title="บันทึกรูปภาพ QR Code พร้อมเพย์ลงเครื่อง"
+                    >
+                      <Download className="w-4 h-4 text-[#00B14F]" />
+                      <span>บันทึกไฟล์ QR</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => handleShareQrCard(totalAmount)}
+                      className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs sm:text-sm font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                      title="แชร์ QR Code ไปยังแอปอื่น"
+                    >
+                      <Share2 className="w-4 h-4 text-[#00883D]" />
+                      <span>แชร์ QR</span>
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="หมายเหตุรายการ (ไม่บังคับ)"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#00B14F] focus:outline-none"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleConfirmPromptPay}
+                    className="w-full h-13 rounded-xl bg-[#00B14F] hover:bg-[#009944] text-white font-display font-bold text-base shadow-sm cursor-pointer"
+                  >
+                    ยืนยันได้รับเงิน QR พร้อมเพย์แล้ว
+                  </button>
+                </div>
+              )}
+
+              {/* Method 3: Split (Cash + PromptPay QR) */}
+              {method === 'split' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        1. จ่ายด้วยเงินสด (บาท)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={totalAmount}
+                        value={splitCashInput}
+                        onChange={(e) => setSplitCashInput(e.target.value)}
+                        className="w-full h-11 px-3 rounded-xl bg-white border border-slate-200 font-mono-tabular font-bold text-xl text-right text-[#1A1D1F] focus:outline-none focus:border-[#00B14F]"
+                      />
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-[#EAFBF1] border border-[#BBF7D0] flex flex-col justify-between">
+                      <span className="text-xs font-semibold text-[#00883D]">
+                        2. ยอดคงเหลือสแกน QR พร้อมเพย์
+                      </span>
+                      <div className="font-mono-tabular font-bold text-2xl text-right text-[#00B14F] mt-1">
+                        {formatBaht(splitQrRemaining)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSplitCashInput(String(Math.round((totalAmount / 2) * 100) / 100))
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
+                    >
+                      แบ่งครึ่ง 50%
+                    </button>
+                    {[20, 50, 100, 500]
+                      .filter((v) => v < totalAmount)
+                      .map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setSplitCashInput(String(v))}
+                          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-mono-tabular font-medium text-slate-700 cursor-pointer"
+                        >
+                          สด ฿{v}
+                        </button>
+                      ))}
+                  </div>
+
+                  {!splitCashValid ? (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800 text-center">
+                      กรุณาระบุยอดเงินสดมากกว่า 0 และน้อยกว่ายอดรวม ({formatBaht(totalAmount)}) เพื่อสร้าง QR สำหรับยอดที่เหลือ
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center pt-1 space-y-2">
+                      <PromptPayQr
+                        promptPayId={settings.promptPayId}
+                        amount={splitQrRemaining}
+                        size={176}
+                      />
+                      <p className="text-xs text-slate-500">
+                        สแกนจ่ายส่วนที่เหลือ{' '}
+                        <span className="font-mono-tabular font-bold text-[#00B14F]">
+                          {formatBaht(splitQrRemaining)}
+                        </span>
+                      </p>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 font-mono-tabular">
+                        <span>พร้อมเพย์:</span>
+                        <span className="font-semibold text-slate-700">
+                          {formatPromptPayMasked(settings.promptPayId)}
+                        </span>
+                      </div>
+                      <div className="w-full grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isExporting}
+                          onClick={() => handleSaveQrCard(splitQrRemaining)}
+                          className="h-10 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs font-display font-bold text-slate-800 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                          title="บันทึกรูปภาพ QR Code พร้อมเพย์ลงเครื่อง"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#00B14F]" />
+                          <span>บันทึกไฟล์ QR</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isExporting}
+                          onClick={() => handleShareQrCard(splitQrRemaining)}
+                          className="h-10 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                          title="แชร์ QR Code ไปยังแอปอื่น"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-[#00883D]" />
+                          <span>แชร์ QR</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <input
+                    type="text"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="หมายเหตุรายการ (ไม่บังคับ)"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#00B14F] focus:outline-none"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={!splitCashValid}
+                    onClick={handleConfirmSplit}
+                    className="w-full h-13 rounded-xl bg-[#00B14F] hover:bg-[#009944] disabled:opacity-45 text-white font-display font-bold text-base shadow-sm cursor-pointer"
+                  >
+                    ยืนยันรับเงินสด {formatBaht(splitCashVal)} + QR {formatBaht(splitQrRemaining)}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
