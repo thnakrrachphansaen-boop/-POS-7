@@ -105,7 +105,7 @@ export const VideoUrlPlayer: React.FC<VideoUrlPlayerProps> = ({
       loop: false,
     });
 
-    if (!result.ok) {
+    if (result.ok === false) {
       setErrorMessage(result.message);
       return;
     }
