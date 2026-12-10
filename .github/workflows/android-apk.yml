@@ -12,7 +12,7 @@ on:
       - 'vite.config.ts'
       - '.github/workflows/android-apk.yml'
   push:
-    branches: [main]
+    branches: [main, fix/pos7-home-fullscreen-edge-to-edge]
     paths:
       - 'src/**'
       - 'public/**'
@@ -74,7 +74,7 @@ jobs:
           const fs = require('node:fs');
           const manifestPath = 'android/app/src/main/AndroidManifest.xml';
           let xml = fs.readFileSync(manifestPath, 'utf8');
-          const activityPattern = /<activity\b[^>]*>/;
+          const activityPattern = /<activity\s+[^>]*>/;
           const activityMatch = xml.match(activityPattern);
           if (!activityMatch) throw new Error('Generated AndroidManifest has no activity element');
           let activity = activityMatch[0];
