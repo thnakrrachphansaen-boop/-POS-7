@@ -311,3 +311,24 @@
 .animate-ripple-burst {
   animation: ripple-burst 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* POS 7 edge-to-edge home viewport */
+html, body, #root { width:100%; height:100%; min-height:0; margin:0; }
+body { overflow:hidden; }
+@supports (height:100dvh) { #root { height:100dvh; } }
+.pos-terminal { overflow:hidden; }
+@media (max-width:1023px) {
+  .pos-terminal { grid-template-rows:minmax(0,.68fr) minmax(0,1.32fr); gap:8px; align-items:stretch; }
+  .pos-media-column,.pos-register-column { min-height:0; overflow:hidden; gap:6px; }
+  .pos-media-column > div:first-child { flex:1 1 auto; min-height:0 !important; height:100%; display:flex; flex-direction:column; }
+  .pos-media-column > div:first-child > div.relative { flex:1 1 auto; min-height:0 !important; height:100%; aspect-ratio:auto !important; }
+  .pos-media-column > div:nth-child(2) { display:none !important; }
+  .pos-register-column > .grid.grid-cols-4 { flex:1 1 auto; min-height:0; grid-template-rows:repeat(4,minmax(0,1fr)); gap:clamp(4px,1vh,9px); }
+  .pos-register-column > .grid.grid-cols-4 button { min-height:0 !important; height:100%; }
+  .pos-register-column > .grid.grid-cols-3 { gap:clamp(4px,1vh,9px); }
+}
+@media (orientation:landscape) and (max-width:1023px) {
+  .pos-terminal { grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); grid-template-rows:minmax(0,1fr); gap:8px; }
+  .pos-media-column,.pos-register-column { height:100%; }
+  .pos-media-column > div:first-child > div.relative { aspect-ratio:auto !important; }
+}
