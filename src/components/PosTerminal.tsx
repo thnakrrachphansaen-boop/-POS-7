@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Banknote, CheckCircle2, Delete, QrCode, Split} from 'lucide-react';
+import {Banknote, Calculator, CheckCircle2, Delete, QrCode, Split, X} from 'lucide-react';
 import type {MediaSettings, PaymentMethod, Transaction} from '../types/pos';
 import {formatBaht, formatThaiDateTime, getPaymentMethodLabel} from '../utils/format';
 import {playClearBeep, playKeypadBeep} from '../utils/sound';
@@ -28,6 +28,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 }) => {
   const [inputStr, setInputStr] = useState<string>('0');
   const [accumulatedItems, setAccumulatedItems] = useState<number[]>([]);
+  // Keep cashier state mounted while the independent calculator panel is open.
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  const [calcDisplay, setCalcDisplay] = useState('0');
+  const [calcStored, setCalcStored] = useState<number | null>(null);
+  const [calcOperator, setCalcOperator] = useState<string | null>(null);
+  const [calcWaiting, setCalcWaiting] = useState(false);
 
   useEffect(() => {
     if (resetSignal > 0) {
@@ -39,6 +45,38 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const currentEntry = parseFloat(inputStr) || 0;
   const accumulatedSum = accumulatedItems.reduce((sum, n) => sum + n, 0);
   const totalDue = Math.round((accumulatedSum + currentEntry) * 100) / 100;
+
+  const handleCalcDigit = (value: string) => {
+    if (value === '.' && calcDisplay.includes('.') && !calcWaiting) return;
+    if (calcWaiting) {
+      setCalcDisplay(value === '.' ? '0.' : value);
+      setCalcWaiting(false);
+      return;
+    }
+    setCalcDisplay((prev) => value === '.' ? (prev.includes('.') ? prev : prev + '.') : prev === '0' ? value : prev + value);
+  };
+  const handleCalcOperator = (operator: string) => {
+    const value = Number(calcDisplay);
+    if (calcStored !== null && calcOperator && !calcWaiting) {
+      const result = calcOperator === '+' ? calcStored + value : calcOperator === '−' ? calcStored - value : calcOperator === '×' ? calcStored * value : value === 0 ? NaN : calcStored / value;
+      const safe = Number.isFinite(result) ? String(Number(result.toFixed(8))) : 'Error';
+      setCalcDisplay(safe);
+      setCalcStored(Number.isFinite(result) ? result : null);
+    } else {
+      setCalcStored(value);
+    }
+    setCalcOperator(operator);
+    setCalcWaiting(true);
+  };
+  const handleCalcEquals = () => {
+    if (calcStored === null || !calcOperator) return;
+    const value = Number(calcDisplay);
+    const result = calcOperator === '+' ? calcStored + value : calcOperator === '−' ? calcStored - value : calcOperator === '×' ? calcStored * value : value === 0 ? NaN : calcStored / value;
+    setCalcDisplay(Number.isFinite(result) ? String(Number(result.toFixed(8))) : 'Error');
+    setCalcStored(null);
+    setCalcOperator(null);
+    setCalcWaiting(true);
+  };
 
   const handleDigit = useCallback(
     (digit: string) => {
@@ -121,9 +159,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   }, [handleDigit, handleBackspace, handleClear, handleAddItem, onCheckout, totalDue]);
 
   return (
-    <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+    <div className="pos-terminal w-full h-full min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
       {/* Left / Top Column: Video Banner + Desktop Recent Transactions */}
-      <div className="lg:col-span-6 flex flex-col gap-4">
+      <div className="pos-media-column lg:col-span-6 flex flex-col gap-4 min-h-0">
         <MediaBanner
           media={media}
           uploadedVideoUrl={uploadedVideoUrl}
@@ -170,7 +208,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       </div>
 
       {/* Right / Main Register Column: Amount Display + Swapped Ergonomic Keypad + Direct Pay Actions */}
-      <div className="lg:col-span-6 flex flex-col gap-3">
+      <div className="pos-register-column lg:col-span-6 flex flex-col gap-3 min-h-0">
         <div className="w-full rounded-2xl overflow-hidden border-2 border-[#00B14F] bg-white shadow-xs">
           <div className="bg-[#00B14F] px-4 py-2 flex items-center justify-between">
             <span className="w-16 hidden sm:block" />
@@ -210,7 +248,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         </div>
 
         {/* Payment Methods moved to the top action row */}
-        <div className="grid grid-cols-3 gap-2.5 pt-0.5">
+        <div className="pos-payment-methods grid grid-cols-4 gap-2 pt-0.5">
           <button
             type="button"
             disabled={totalDue <= 0}
@@ -238,10 +276,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             <Split className="w-5 h-5 text-amber-600 shrink-0" />
             <span>เงินสด+QR</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsCalculatorOpen(true)}
+            aria-label="เปิดเครื่องคิดเลข"
+            className="h-14 rounded-2xl bg-slate-50 border border-slate-300 hover:bg-slate-100 text-xs sm:text-sm font-display font-bold text-slate-800 flex items-center justify-center gap-1.5 pos-key cursor-pointer whitespace-nowrap px-1"
+          >
+            <Calculator className="w-5 h-5 text-slate-700 shrink-0" />
+            <span>เครื่องคิดเลข</span>
+          </button>
         </div>
 
         {/* Main 4x4 Ergonomic Keypad (Clear moved to top-right away from Pay; Backspace in middle; . next to 0/00) */}
-        <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="pos-keypad grid grid-cols-4 gap-2.5 sm:gap-3">
           {['7', '8', '9'].map((d) => (
             <button
               key={d}
@@ -333,7 +380,48 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           </button>
         </div>
 
-
+        {isCalculatorOpen && (
+          <div className="fixed inset-0 z-[100] bg-slate-950/55 flex items-center justify-center p-3 sm:p-5" role="dialog" aria-modal="true" aria-label="เครื่องคิดเลข">
+            <div className="w-full max-w-sm rounded-3xl bg-white shadow-2xl overflow-hidden border border-slate-200">
+              <div className="px-4 py-3 bg-[#00B14F] text-white flex items-center justify-between">
+                <div className="flex items-center gap-2 font-display font-bold"><Calculator className="w-5 h-5" /> เครื่องคิดเลข</div>
+                <button type="button" onClick={() => setIsCalculatorOpen(false)} aria-label="กลับหน้าคิดเงิน" className="w-9 h-9 rounded-xl hover:bg-white/15 flex items-center justify-center"><X className="w-5 h-5" /></button>
+              </div>
+              <div className="p-4">
+                <div className="rounded-2xl bg-slate-100 px-4 py-5 mb-3 text-right overflow-hidden">
+                  <div className="text-xs text-slate-500 h-5">{calcStored !== null && calcOperator ? `${calcStored} ${calcOperator}` : 'คำนวณทั่วไป'}</div>
+                  <div className="font-mono-tabular font-bold text-3xl text-slate-900 truncate">{calcDisplay}</div>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    {label:'ล้าง',action:()=>{setCalcDisplay('0');setCalcStored(null);setCalcOperator(null);setCalcWaiting(false);},style:'bg-rose-50 text-rose-700'},
+                    {label:'⌫',action:()=>setCalcDisplay(v=>v.length>1?v.slice(0,-1):'0'),style:'bg-slate-100 text-slate-800'},
+                    {label:'÷',action:()=>handleCalcOperator('÷'),style:'bg-emerald-50 text-emerald-700'},
+                    {label:'×',action:()=>handleCalcOperator('×'),style:'bg-emerald-50 text-emerald-700'},
+                    {label:'7',action:()=>handleCalcDigit('7'),style:'bg-white text-slate-900'},
+                    {label:'8',action:()=>handleCalcDigit('8'),style:'bg-white text-slate-900'},
+                    {label:'9',action:()=>handleCalcDigit('9'),style:'bg-white text-slate-900'},
+                    {label:'−',action:()=>handleCalcOperator('−'),style:'bg-emerald-50 text-emerald-700'},
+                    {label:'4',action:()=>handleCalcDigit('4'),style:'bg-white text-slate-900'},
+                    {label:'5',action:()=>handleCalcDigit('5'),style:'bg-white text-slate-900'},
+                    {label:'6',action:()=>handleCalcDigit('6'),style:'bg-white text-slate-900'},
+                    {label:'+',action:()=>handleCalcOperator('+'),style:'bg-emerald-50 text-emerald-700'},
+                    {label:'1',action:()=>handleCalcDigit('1'),style:'bg-white text-slate-900'},
+                    {label:'2',action:()=>handleCalcDigit('2'),style:'bg-white text-slate-900'},
+                    {label:'3',action:()=>handleCalcDigit('3'),style:'bg-white text-slate-900'},
+                    {label:'=',action:handleCalcEquals,style:'bg-[#00B14F] text-white'},
+                    {label:'0',action:()=>handleCalcDigit('0'),style:'bg-white text-slate-900 col-span-2'},
+                    {label:'.',action:()=>handleCalcDigit('.'),style:'bg-white text-slate-900'},
+                    {label:'กลับหน้าคิดเงิน',action:()=>setIsCalculatorOpen(false),style:'bg-slate-800 text-white text-xs'}
+                  ].map((key)=>(
+                    <button key={key.label} type="button" onClick={key.action} className={`h-14 rounded-xl border border-slate-200 font-display font-bold text-lg shadow-sm active:scale-[0.98] ${key.style}`}>{key.label}</button>
+                  ))}
+                </div>
+                <p className="mt-3 text-[11px] text-slate-500 text-center">ปิดเครื่องคิดเลขเพื่อกลับหน้าคิดเงิน ยอดที่กำลังกรอกจะยังคงอยู่</p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
