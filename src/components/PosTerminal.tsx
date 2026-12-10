@@ -248,7 +248,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           className="h-12 w-full rounded-2xl border border-slate-200 bg-white text-sm font-display font-bold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-2 pos-key cursor-pointer"
         >
           <Calculator className="h-5 w-5 text-[#00B14F]" />
-          เครื่องคิดเลขแยกหน้า
+          เครื่องคิดเลข
         </button>
 
         {/* Main 4x4 Ergonomic Keypad (Clear moved to top-right away from Pay; Backspace in middle; . next to 0/00) */}
