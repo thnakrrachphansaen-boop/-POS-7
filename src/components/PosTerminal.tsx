@@ -248,7 +248,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         </div>
 
         {/* Payment Methods moved to the top action row */}
-        <div className="grid grid-cols-4 gap-2 pt-0.5">
+        <div className="pos-payment-methods grid grid-cols-4 gap-2 pt-0.5">
           <button
             type="button"
             disabled={totalDue <= 0}
@@ -288,7 +288,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         </div>
 
         {/* Main 4x4 Ergonomic Keypad (Clear moved to top-right away from Pay; Backspace in middle; . next to 0/00) */}
-        <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="pos-keypad grid grid-cols-4 gap-2.5 sm:gap-3">
           {['7', '8', '9'].map((d) => (
             <button
               key={d}
