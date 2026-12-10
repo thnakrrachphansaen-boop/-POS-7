@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {ArrowLeft, ChevronLeft, Settings, User} from 'lucide-react';
 import {HistoryView} from './components/HistoryView';
+import {CalculatorView} from './components/CalculatorView';
 import {PaymentModal} from './components/PaymentModal';
 import {PosTerminal} from './components/PosTerminal';
 import {SettingsView} from './components/SettingsView';
@@ -8,6 +9,7 @@ import {SideMenuDrawer} from './components/SideMenuDrawer';
 import {VideoStudioView} from './components/VideoStudioView';
 import {VideoUrlPlayer} from './components/VideoUrlPlayer';
 import type {
+  CalculatorState,
   MediaSettings,
   PaymentMethod,
   StoreSettings,
@@ -100,6 +102,7 @@ function loadInitialSettings(): StoreSettings {
 
 const TAB_TITLES: Record<TabId, string> = {
   home: 'หน้าแรก',
+  calculator: 'เครื่องคิดเลขแยกหน้า',
   player: 'เครื่องเล่นวิดีโอ URL',
   history: 'รายได้และประวัติบิล',
   settings: 'ตั้งค่าทั้งหมด',
@@ -108,6 +111,14 @@ const TAB_TITLES: Record<TabId, string> = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [calculatorState, setCalculatorState] = useState<CalculatorState>({
+    display: '0',
+    storedValue: null,
+    operator: null,
+    expression: '',
+    shouldStartNew: false,
+    resultShown: false,
+  });
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -367,7 +378,12 @@ export default function App() {
             onCheckout={handleOpenCheckout}
             onOpenVideoStudio={() => setActiveTab('video')}
             onOpenHistory={() => setActiveTab('history')}
+            onOpenCalculator={() => setActiveTab('calculator')}
           />
+        )}
+
+        {activeTab === 'calculator' && (
+          <CalculatorView state={calculatorState} onChange={setCalculatorState} />
         )}
 
         {activeTab === 'history' && (
