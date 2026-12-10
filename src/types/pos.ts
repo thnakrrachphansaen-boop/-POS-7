@@ -1,6 +1,15 @@
-export type TabId = 'home' | 'player' | 'history' | 'settings' | 'video';
+export type TabId = 'home' | 'calculator' | 'player' | 'history' | 'settings' | 'video';
 
 export type PaymentMethod = 'cash' | 'promptpay' | 'split';
+
+export interface CalculatorState {
+  display: string;
+  storedValue: number | null;
+  operator: '+' | '-' | '×' | '÷' | null;
+  expression: string;
+  shouldStartNew: boolean;
+  resultShown: boolean;
+}
 
 export interface Transaction {
   id: string;
