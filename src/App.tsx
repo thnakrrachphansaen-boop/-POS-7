@@ -9,7 +9,6 @@ import {SideMenuDrawer} from './components/SideMenuDrawer';
 import {VideoStudioView} from './components/VideoStudioView';
 import {VideoUrlPlayer} from './components/VideoUrlPlayer';
 import type {
-  CalculatorState,
   MediaSettings,
   PaymentMethod,
   StoreSettings,
@@ -102,7 +101,7 @@ function loadInitialSettings(): StoreSettings {
 
 const TAB_TITLES: Record<TabId, string> = {
   home: 'หน้าแรก',
-  calculator: 'เครื่องคิดเลขแยกหน้า',
+  calculator: 'เครื่องคิดเลข',
   player: 'เครื่องเล่นวิดีโอ URL',
   history: 'รายได้และประวัติบิล',
   settings: 'ตั้งค่าทั้งหมด',
@@ -111,14 +110,6 @@ const TAB_TITLES: Record<TabId, string> = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [calculatorState, setCalculatorState] = useState<CalculatorState>({
-    display: '0',
-    storedValue: null,
-    operator: null,
-    expression: '',
-    shouldStartNew: false,
-    resultShown: false,
-  });
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -383,7 +374,7 @@ export default function App() {
         </div>
 
         {activeTab === 'calculator' && (
-          <CalculatorView state={calculatorState} onChange={setCalculatorState} />
+          <CalculatorView onBack={() => setActiveTab('home')} />
         )}
 
         {activeTab === 'history' && (
