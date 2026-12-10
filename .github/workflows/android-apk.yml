@@ -2,6 +2,15 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.ts'
+      - '.github/workflows/android-apk.yml'
   push:
     branches: [main]
     paths:
@@ -42,6 +51,9 @@ jobs:
       - name: Install project dependencies
         run: npm install --no-audit --no-fund
 
+      - name: TypeScript validation
+        run: npm run lint
+
       - name: Build web app
         run: npm run build
 
@@ -55,6 +67,31 @@ jobs:
           npx cap init "Driver POS" com.thanakorn.driverpos --web-dir=dist
           npx cap add android
           npx cap sync android
+
+      - name: Allow rotation and preserve Android system bars
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+          let xml = fs.readFileSync(manifestPath, 'utf8');
+          const activityPattern = /<activity\b[^>]*>/;
+          const activityMatch = xml.match(activityPattern);
+          if (!activityMatch) throw new Error('Generated AndroidManifest has no activity element');
+          let activity = activityMatch[0];
+          activity = activity.replace(/\sandroid:screenOrientation="[^"]*"/, '');
+          const config = activity.match(/android:configChanges="([^"]*)"/);
+          if (!config) throw new Error('Activity configChanges attribute is missing');
+          const configValues = new Set(config[1].split('|'));
+          configValues.add('orientation');
+          configValues.add('screenSize');
+          activity = activity.replace(/android:configChanges="[^"]*"/, 'android:configChanges="' + [...configValues].join('|') + '"');
+          activity = activity.replace(/>$/, ' android:screenOrientation="unspecified">');
+          xml = xml.replace(activityPattern, activity);
+          if (/android:windowFullscreen="true"/.test(xml)) throw new Error('Fullscreen system-bar hiding flag detected');
+          fs.writeFileSync(manifestPath, xml);
+          console.log('Rotation enabled; Activity handles orientation/screenSize changes.');
+          console.log('No fullscreen hiding flag; Android system bars remain enabled.');
+          NODE
 
       - name: Build debug APK
         run: |
