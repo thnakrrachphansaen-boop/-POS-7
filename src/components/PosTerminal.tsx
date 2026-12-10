@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Banknote, CheckCircle2, Delete, QrCode, Split} from 'lucide-react';
+import {Banknote, Calculator, CheckCircle2, Delete, QrCode, Split} from 'lucide-react';
 import type {MediaSettings, PaymentMethod, Transaction} from '../types/pos';
 import {formatBaht, formatThaiDateTime, getPaymentMethodLabel} from '../utils/format';
 import {playClearBeep, playKeypadBeep} from '../utils/sound';
@@ -14,6 +14,7 @@ interface PosTerminalProps {
   onCheckout: (amount: number, initialMethod: PaymentMethod) => void;
   onOpenVideoStudio: () => void;
   onOpenHistory: () => void;
+  onOpenCalculator: () => void;
 }
 
 export const PosTerminal: React.FC<PosTerminalProps> = ({
@@ -25,6 +26,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   onCheckout,
   onOpenVideoStudio,
   onOpenHistory,
+  onOpenCalculator,
 }) => {
   const [inputStr, setInputStr] = useState<string>('0');
   const [accumulatedItems, setAccumulatedItems] = useState<number[]>([]);
@@ -239,6 +241,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             <span>เงินสด+QR</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenCalculator}
+          className="h-12 w-full rounded-2xl border border-slate-200 bg-white text-sm font-display font-bold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-2 pos-key cursor-pointer"
+        >
+          <Calculator className="h-5 w-5 text-[#00B14F]" />
+          เครื่องคิดเลขแยกหน้า
+        </button>
 
         {/* Main 4x4 Ergonomic Keypad (Clear moved to top-right away from Pay; Backspace in middle; . next to 0/00) */}
         <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
