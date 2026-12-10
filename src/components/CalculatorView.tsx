@@ -77,7 +77,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({state, onChange})
     onChange({...state, display: next === '-' ? '0' : next});
   };
 
-  const keys = [
+  const keys: {label: string; action: () => void; style?: string; icon?: boolean; wide?: boolean}[] = [
     {label: 'AC', action: clear, style: 'bg-rose-50 border-rose-200 text-rose-600'},
     {label: 'ลบ', action: backspace, style: 'bg-slate-100 border-slate-200 text-slate-700', icon: true},
     {label: '÷', action: () => chooseOperator('÷'), style: 'bg-emerald-50 border-emerald-200 text-emerald-700'},
