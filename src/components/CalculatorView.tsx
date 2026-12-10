@@ -1,5 +1,5 @@
 import React from 'react';
-import {Delete, Divide, Minus, Plus, RotateCcw, X} from 'lucide-react';
+import {Delete, RotateCcw} from 'lucide-react';
 import type {CalculatorState} from '../types/pos';
 
 interface CalculatorViewProps {
