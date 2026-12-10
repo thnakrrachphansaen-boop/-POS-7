@@ -266,9 +266,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#F3F5F7] text-[#1A1D1F]">
+    <div className="h-[100dvh] min-h-0 overflow-hidden flex flex-col bg-[#F3F5F7] text-[#1A1D1F]">
       {/* Grab Driver Top Bar with Side-Slide Settings Tab */}
-      <header className="bg-white border-b border-slate-200/90 shadow-2xs pt-safe w-full overflow-hidden">
+      <header className="bg-white border-b border-slate-200/90 shadow-2xs pt-safe w-full overflow-hidden shrink-0">
         <div className="max-w-7xl mx-auto pl-2.5 sm:pl-5 pr-0 py-1.5 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3.5">
           {/* Left Side: Logo in Defined Frame + Driver & Vehicle Info */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-[50%] sm:max-w-md shrink">
@@ -340,7 +340,7 @@ export default function App() {
       </header>
 
       {/* Main Content Workspace */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-3.5 sm:py-5 pb-safe">
+      <main className="flex-1 min-h-0 w-full max-w-none mx-0 px-0 py-0 overflow-hidden">
         {activeTab !== 'home' && (
           <div className="mb-4 flex items-center justify-between gap-3">
             <button
