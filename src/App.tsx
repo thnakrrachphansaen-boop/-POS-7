@@ -340,7 +340,7 @@ export default function App() {
       </header>
 
       {/* Main Content Workspace */}
-      <main className={activeTab === "home" ? "flex-1 min-h-0 w-full max-w-none mx-0 px-0 py-0 overflow-hidden" : "flex-1 min-h-0 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-3.5 sm:py-5 pb-safe overflow-y-auto overscroll-contain"}>
+      <main className={activeTab === "home" ? "pos-home-main flex-1 min-h-0 min-w-0 w-full max-w-none mx-0 px-0 py-0 overflow-hidden" : "flex-1 min-h-0 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-3.5 sm:py-5 pb-safe overflow-y-auto overscroll-contain"}>
         {activeTab !== 'home' && (
           <div className="mb-4 flex items-center justify-between gap-3">
             <button
