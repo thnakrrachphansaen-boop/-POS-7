@@ -368,7 +368,7 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'home' && (
+        <div className={activeTab === 'home' ? 'block' : 'hidden'}>
           <PosTerminal
             media={media}
             uploadedVideoUrl={uploadedVideoUrl}
@@ -380,7 +380,7 @@ export default function App() {
             onOpenHistory={() => setActiveTab('history')}
             onOpenCalculator={() => setActiveTab('calculator')}
           />
-        )}
+        </div>
 
         {activeTab === 'calculator' && (
           <CalculatorView state={calculatorState} onChange={setCalculatorState} />
