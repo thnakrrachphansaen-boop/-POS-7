@@ -121,9 +121,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   }, [handleDigit, handleBackspace, handleClear, handleAddItem, onCheckout, totalDue]);
 
   return (
-    <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+    <div className="pos-terminal w-full h-full min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
       {/* Left / Top Column: Video Banner + Desktop Recent Transactions */}
-      <div className="lg:col-span-6 flex flex-col gap-4">
+      <div className="pos-media-column lg:col-span-6 flex flex-col gap-4 min-h-0">
         <MediaBanner
           media={media}
           uploadedVideoUrl={uploadedVideoUrl}
@@ -170,7 +170,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       </div>
 
       {/* Right / Main Register Column: Amount Display + Swapped Ergonomic Keypad + Direct Pay Actions */}
-      <div className="lg:col-span-6 flex flex-col gap-3">
+      <div className="pos-register-column lg:col-span-6 flex flex-col gap-3 min-h-0">
         <div className="w-full rounded-2xl overflow-hidden border-2 border-[#00B14F] bg-white shadow-xs">
           <div className="bg-[#00B14F] px-4 py-2 flex items-center justify-between">
             <span className="w-16 hidden sm:block" />
