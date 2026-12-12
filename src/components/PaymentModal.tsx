@@ -415,8 +415,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }, 360);
   };
 
-  const driverName = settings.driverName.trim() || 'ธนากร ราชพันแสน';
-  const driverVehicle = settings.driverSubInfo?.trim() || 'Scoopy-i';
+  const driverName = settings.driverName.trim();
+  const driverVehicle = settings.driverSubInfo?.trim() || '';
   const welcomeText = settings.welcomeTitle.trim() || 'ยินดีต้อนรับ';
   const welcomeSub = settings.welcomeSubtitle.trim() || 'ขอบคุณที่ใช้บริการ';
 
@@ -503,14 +503,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
 
             <div className="flex flex-col items-start justify-center min-w-0">
-              <p className="font-display font-extrabold text-sm sm:text-base text-[#1A1D1F] leading-snug truncate max-w-full">
-                {driverName}
-              </p>
+              {driverName && (
+                <p className="font-display font-extrabold text-sm sm:text-base text-[#1A1D1F] leading-snug truncate max-w-full">
+                  {driverName}
+                </p>
+              )}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-display font-bold text-xs text-[#00883D] leading-none">
-                  {driverVehicle}
-                </span>
-                <span className="text-slate-300 text-xs">·</span>
+                {driverVehicle && (
+                  <>
+                    <span className="font-display font-bold text-xs text-[#00883D] leading-none">
+                      {driverVehicle}
+                    </span>
+                    <span className="text-slate-300 text-xs">·</span>
+                  </>
+                )}
                 <time
                   dateTime={now.toISOString()}
                   className="text-[10px] sm:text-[11px] font-mono-tabular font-medium text-slate-500 leading-none whitespace-nowrap"
