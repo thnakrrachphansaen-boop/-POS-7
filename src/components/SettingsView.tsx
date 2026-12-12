@@ -1,6 +1,29 @@
 import React, {useRef, useState} from 'react';
-import {Check, ImagePlus, Maximize2, Minimize2, RotateCcw, Smartphone, Trash2, Volume2, VolumeX, X} from 'lucide-react';
-import type {StoreSettings} from '../types/pos';
+import {
+  Banknote,
+  Calculator,
+  Check,
+  FilePlus2,
+  ImagePlus,
+  Keyboard,
+  LayoutGrid,
+  Link2,
+  Maximize2,
+  Minimize2,
+  PlaySquare,
+  Printer,
+  QrCode,
+  ReceiptText,
+  RotateCcw,
+  Settings,
+  Smartphone,
+  Split,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import type {FloatingQrButtonAction, StoreSettings} from '../types/pos';
 import {formatPromptPayDisplay, validatePromptPayId} from '../utils/promptpay';
 import {PromptPayQr} from './PromptPayQr';
 import {PWAInstallButton} from './PWAInstallButton';
@@ -11,6 +34,7 @@ interface SettingsViewProps {
   onResetDefaults: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  qrOnly?: boolean;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -19,6 +43,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetDefaults,
   isFullscreen = false,
   onToggleFullscreen,
+  qrOnly = false,
 }) => {
   const [savedFeedback, setSavedFeedback] = useState(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -66,7 +91,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h2 className="font-display font-bold text-lg text-[#1A1D1F]">
-              ตั้งค่าโปรไฟล์และพร้อมเพย์
+              {qrOnly ? 'บัญชีรับเงิน QR พร้อมเพย์ (PromptPay)' : 'ตั้งค่าโปรไฟล์และพร้อมเพย์'}
             </h2>
             <p className="text-xs text-slate-500">
               ข้อมูลถูกบันทึกอัตโนมัติลงในอุปกรณ์ของคุณ
@@ -80,6 +105,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
+        {!qrOnly && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -250,11 +276,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </div>
+        )}
 
-        <div className="pt-3 border-t border-slate-100 space-y-4">
-          <h3 className="font-display font-bold text-sm text-[#1A1D1F]">
-            บัญชีรับเงิน QR พร้อมเพย์ (PromptPay)
-          </h3>
+        <div className={`${qrOnly ? 'space-y-4' : 'pt-3 border-t border-slate-100 space-y-4'}`}>
+          {!qrOnly && (
+            <h3 className="font-display font-bold text-sm text-[#1A1D1F]">
+              บัญชีรับเงิน QR พร้อมเพย์ (PromptPay)
+            </h3>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -293,6 +322,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
+        {!qrOnly && (
+          <>
         <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#EAFBF1] flex items-center justify-center text-[#00B14F]">
@@ -327,6 +358,108 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }`}
             />
           </button>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  settings.floatingQrButtonEnabled !== false
+                    ? 'bg-[#EAFBF1] text-[#00B14F]'
+                    : 'bg-slate-100 text-slate-400'
+                }`}
+              >
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="font-display font-semibold text-sm text-slate-800">
+                  ปุ่มไอคอน QR ลอยด้านล่างหน้าจอ
+                </p>
+                <p className="text-xs text-slate-500">
+                  {settings.floatingQrButtonEnabled !== false
+                    ? 'เปิดใช้งานอยู่ · แตะเพื่อทำรายการตามคำสั่งที่เลือกได้ทันที'
+                    : 'เลิกใช้งานแล้ว · ซ่อนปุ่มไอคอนลอยด้านล่างออกจากหน้าจอ'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.floatingQrButtonEnabled !== false}
+              aria-label="เปิดหรือเลิกใช้งานปุ่มไอคอน QR ลอยด้านล่าง"
+              onClick={() =>
+                handleFieldChange(
+                  'floatingQrButtonEnabled',
+                  settings.floatingQrButtonEnabled === false,
+                )
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                settings.floatingQrButtonEnabled !== false ? 'bg-[#00B14F]' : 'bg-slate-300'
+              }`}
+            >
+              <div
+                className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.floatingQrButtonEnabled !== false ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {settings.floatingQrButtonEnabled !== false && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-display font-bold text-xs text-slate-700">
+                  เลือกเมนูทำรายการของปุ่มไอคอน QR ลอย
+                </p>
+                <span className="text-[11px] font-display font-semibold text-[#00883D]">
+                  เปิดใช้งานใน 1 แตะ
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {(
+                  [
+                    {id: 'promptpay', label: 'QR พร้อมเพย์', icon: QrCode},
+                    {id: 'cash', label: 'รับเงินสด', icon: Banknote},
+                    {id: 'split', label: 'เงินสด + QR', icon: Split},
+                    {id: 'calculator', label: 'เครื่องคิดเลข', icon: Calculator},
+                    {id: 'keypad', label: 'แป้นคิดเงิน', icon: Keyboard},
+                    {id: 'order-label', label: 'พิมพ์ออเดอร์', icon: Printer},
+                    {id: 'blank-label', label: 'กระดาษเปล่า', icon: FilePlus2},
+                    {id: 'history', label: 'ประวัติบิลวันนี้', icon: ReceiptText},
+                    {id: 'video', label: 'วิดีโอและป้าย', icon: PlaySquare},
+                    {id: 'player', label: 'เล่นวิดีโอ URL', icon: Link2},
+                    {id: 'menu', label: 'เมนูทั้งหมด', icon: LayoutGrid},
+                    {id: 'settings', label: 'ตั้งค่าระบบ', icon: Settings},
+                  ] as {
+                    id: FloatingQrButtonAction;
+                    label: string;
+                    icon: React.ComponentType<{className?: string}>;
+                  }[]
+                ).map((option) => {
+                  const Icon = option.icon;
+                  const currentAction = settings.floatingQrButtonAction ?? 'promptpay';
+                  const isSelected = currentAction === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => handleFieldChange('floatingQrButtonAction', option.id)}
+                      className={`h-11 px-2.5 rounded-xl border text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                        isSelected
+                          ? 'bg-[#EAFBF1] border-[#00B14F] text-[#00883D] shadow-2xs'
+                          : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -373,6 +506,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>คืนค่าเริ่มต้น</span>
           </button>
         </div>
+          </>
+        )}
       </div>
 
       <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col items-center text-center">

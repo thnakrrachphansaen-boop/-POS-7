@@ -12,7 +12,7 @@ interface PromptPayQrProps {
 export const PromptPayQr: React.FC<PromptPayQrProps> = ({
   promptPayId,
   amount,
-  size = 216,
+  size = 210,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,10 +58,10 @@ export const PromptPayQr: React.FC<PromptPayQrProps> = ({
   }
 
   return (
-    <div className="inline-flex flex-col items-center bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div className="inline-flex flex-col items-center bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       {/* Thai QR Payment Header */}
-      <div className="w-full bg-[#00883D] px-4 py-2 flex items-center justify-center gap-2">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <div className="w-full bg-[#00883D] px-4 py-1.5 flex items-center justify-center gap-2">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="2" y="2" width="20" height="20" rx="4" fill="#FFFFFF" />
           <path d="M6 6H10V10H6V6ZM14 6H18V10H14V6ZM6 14H10V18H6V14Z" fill="#00883D" />
           <rect x="14" y="14" width="4" height="4" fill="#00B14F" />
@@ -71,9 +71,9 @@ export const PromptPayQr: React.FC<PromptPayQrProps> = ({
         </span>
       </div>
 
-      <div className="p-3.5 bg-white relative">
+      <div className="p-2.5 bg-white relative">
         {error ? (
-          <div className="w-[216px] h-[216px] flex items-center justify-center text-xs text-red-600">
+          <div className="w-[210px] h-[210px] flex items-center justify-center text-xs text-red-600">
             {error}
           </div>
         ) : (

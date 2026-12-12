@@ -113,15 +113,39 @@ interface MotionPresetVisualProps {
   presetId: MotionPresetId;
   isPlaying?: boolean;
   size?: 'banner' | 'thumb';
+  customImageSrc?: string;
+  customAccentLine?: string;
+  customHeadline?: string;
+  customSubline?: string;
 }
 
 export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
   presetId,
   isPlaying = true,
   size = 'banner',
+  customImageSrc,
+  customAccentLine,
+  customHeadline,
+  customSubline,
 }) => {
   const preset = getMotionPresetMeta(presetId);
   const isThumb = size === 'thumb';
+  const isCustomTemplate = presetId === 'grab-sticker-sheet';
+
+  const displayAccentLine =
+    isCustomTemplate && customAccentLine !== undefined && customAccentLine.trim() !== ''
+      ? customAccentLine.trim()
+      : preset.accentLine;
+  const displayHeadline =
+    isCustomTemplate && customHeadline !== undefined && customHeadline.trim() !== ''
+      ? customHeadline.trim()
+      : preset.headline;
+  const displaySubline =
+    isCustomTemplate && customSubline !== undefined && customSubline.trim() !== ''
+      ? customSubline.trim()
+      : preset.subline;
+  const displayCustomImage =
+    isCustomTemplate && customImageSrc?.trim() ? customImageSrc : '/grab_rider_character.jpg';
 
   return (
     <div
@@ -129,19 +153,33 @@ export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
         !isPlaying ? 'motion-paused' : ''
       }`}
     >
+      {/* Subtle Infographic Motion Sheen & Floating Particles on Every Preset */}
+      <div
+        className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-sheen"
+        aria-hidden="true"
+      />
+      <span
+        className="pointer-events-none absolute top-4 left-1/3 w-2 h-2 rounded-full bg-white/30 animate-particle-1"
+        aria-hidden="true"
+      />
+      <span
+        className="pointer-events-none absolute bottom-6 left-1/2 w-2.5 h-2.5 rounded-full bg-emerald-200/25 animate-particle-2"
+        aria-hidden="true"
+      />
+      <span
+        className="pointer-events-none absolute top-8 right-1/4 w-1.5 h-1.5 rounded-full bg-white/35 animate-particle-3"
+        aria-hidden="true"
+      />
+
       {/* Background Animated Layer by Preset */}
       {presetId === 'convenience-promo' && (
         <>
           <div
-            className="pointer-events-none absolute -right-12 -bottom-14 w-56 h-56 rounded-full border-[24px] border-white/10"
+            className="pointer-events-none absolute -right-12 -bottom-14 w-56 h-56 rounded-full border-[24px] border-white/10 animate-orbit-slow"
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none absolute left-1/4 -top-16 w-44 h-44 rounded-full bg-white/10 blur-xl"
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-sheen"
+            className="pointer-events-none absolute left-1/4 -top-16 w-44 h-44 rounded-full bg-white/10 blur-xl animate-particle-2"
             aria-hidden="true"
           />
         </>
@@ -150,11 +188,11 @@ export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
       {presetId === 'promptpay-guide' && (
         <>
           <div
-            className="pointer-events-none absolute -left-10 -bottom-12 w-48 h-48 rounded-full border border-emerald-300/20"
+            className="pointer-events-none absolute -left-10 -bottom-12 w-48 h-48 rounded-full border-2 border-dashed border-emerald-300/25 animate-orbit-slow"
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none absolute right-1/3 -top-10 w-36 h-36 rounded-full bg-emerald-300/15 blur-2xl"
+            className="pointer-events-none absolute right-1/3 -top-10 w-36 h-36 rounded-full bg-emerald-300/15 blur-2xl animate-particle-1"
             aria-hidden="true"
           />
         </>
@@ -255,7 +293,7 @@ export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
         <>
           <svg
             viewBox="0 0 400 180"
-            className="pointer-events-none absolute inset-0 w-full h-full opacity-25"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
             preserveAspectRatio="none"
             aria-hidden="true"
           >
@@ -265,24 +303,21 @@ export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
               stroke="#4ADE80"
               strokeWidth="4"
               strokeDasharray="10 8"
+              className="animate-dash-flow"
             />
             <circle cx="220" cy="70" r="6" fill="#4ADE80" />
           </svg>
-          <div
-            className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-emerald-400/15 to-transparent animate-sheen"
-            aria-hidden="true"
-          />
         </>
       )}
 
       {presetId === 'cafe-warm' && (
         <>
           <div
-            className="pointer-events-none absolute -right-10 -bottom-10 w-52 h-52 rounded-full bg-amber-400/15 blur-2xl"
+            className="pointer-events-none absolute -right-10 -bottom-10 w-52 h-52 rounded-full bg-amber-400/15 blur-2xl animate-particle-2"
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none absolute left-10 -top-10 w-36 h-36 rounded-full bg-orange-200/10 blur-xl"
+            className="pointer-events-none absolute left-10 -top-10 w-36 h-36 rounded-full bg-orange-200/10 blur-xl animate-particle-1"
             aria-hidden="true"
           />
         </>
@@ -302,34 +337,99 @@ export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
         </>
       )}
 
+      {presetId === 'grab-sticker-sheet' && (
+        <>
+          {/* Animated road track & glowing ring behind custom rider scene */}
+          <div
+            className="pointer-events-none absolute -right-8 -top-8 w-52 h-52 rounded-full border-2 border-dashed border-emerald-200/30 animate-orbit-slow"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-black/20 overflow-hidden flex items-center"
+            aria-hidden="true"
+          >
+            <div className="flex w-[200%] animate-road-scroll">
+              <div className="w-1/2 flex justify-around">
+                {Array.from({length: 8}).map((_, i) => (
+                  <span key={i} className="w-5 h-1 rounded-full bg-white/45" />
+                ))}
+              </div>
+              <div className="w-1/2 flex justify-around">
+                {Array.from({length: 8}).map((_, i) => (
+                  <span key={i} className="w-5 h-1 rounded-full bg-white/45" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Foreground Content + Right-Side Animated Visual */}
       <div
         className={`relative z-10 w-full h-full flex items-center justify-between ${
-          isThumb ? 'px-3 py-2.5 gap-2' : 'px-5 sm:px-7 py-4 gap-3'
+          isThumb ? 'px-2.5 py-2 gap-2' : 'px-5 sm:px-7 py-4 gap-3'
         }`}
       >
-        {/* Left Text Copy */}
-        <div className={`${isThumb ? 'max-w-[66%]' : 'max-w-[64%] pr-2'}`}>
-          <span
-            className={`inline-block font-display font-bold tracking-[0.14em] ${preset.accentColorClass} ${
-              isThumb ? 'text-[8px] mb-0.5' : 'text-[10px] sm:text-xs mb-1'
-            }`}
-          >
-            {preset.accentLine}
-          </span>
-          <h2
-            className={`font-display font-extrabold text-white leading-snug ${
-              isThumb ? 'text-[11px] line-clamp-2' : 'text-lg sm:text-2xl'
-            }`}
-            style={{textWrap: 'balance'}}
-          >
-            {preset.headline}
-          </h2>
-          {!isThumb && (
-            <p className="text-xs sm:text-sm text-white/85 mt-1.5 line-clamp-2">
-              {preset.subline}
-            </p>
-          )}
+        {/* Left Text Copy (Animated Infographic Running Ticker) */}
+        <div className={`${isThumb ? 'w-[63%]' : 'w-[62%] pr-2'} min-w-0 flex flex-col justify-center`}>
+          <div className={`flex items-center gap-1.5 ${isThumb ? 'mb-0.5' : 'mb-1.5'}`}>
+            {/* Animated Infographic Equalizer Bars */}
+            <div className={`flex items-end gap-[2px] shrink-0 ${isThumb ? 'h-2' : 'h-3'}`} aria-hidden="true">
+              <span className="w-[2px] h-full rounded-full bg-emerald-300 animate-info-bar-1" />
+              <span className="w-[2px] h-full rounded-full bg-emerald-200 animate-info-bar-2" />
+              <span className="w-[2px] h-full rounded-full bg-white animate-info-bar-3" />
+              <span className="w-[2px] h-full rounded-full bg-emerald-300 animate-info-bar-4" />
+            </div>
+            <span
+              className={`inline-block font-display font-bold tracking-[0.14em] truncate ${preset.accentColorClass} ${
+                isThumb ? 'text-[8px]' : 'text-[10px] sm:text-xs'
+              }`}
+            >
+              {displayAccentLine}
+            </span>
+          </div>
+
+          {/* Running Headline Marquee */}
+          <div className="w-full overflow-hidden whitespace-nowrap">
+            <div className="flex w-max whitespace-nowrap will-change-transform animate-preset-headline-run">
+              <h2
+                className={`font-display font-extrabold text-white leading-snug ${
+                  isThumb ? 'text-[11px] pr-8' : 'text-lg sm:text-2xl pr-14'
+                }`}
+              >
+                {displayHeadline}
+              </h2>
+              <h2
+                className={`font-display font-extrabold text-white leading-snug ${
+                  isThumb ? 'text-[11px] pr-8' : 'text-lg sm:text-2xl pr-14'
+                }`}
+                aria-hidden="true"
+              >
+                {displayHeadline}
+              </h2>
+            </div>
+          </div>
+
+          {/* Running Subline Ticker */}
+          <div className={`w-full overflow-hidden whitespace-nowrap ${isThumb ? 'mt-0.5' : 'mt-1.5'}`}>
+            <div className="flex w-max whitespace-nowrap will-change-transform animate-preset-subline-run">
+              <p
+                className={`text-white/85 ${
+                  isThumb ? 'text-[9px] pr-8' : 'text-xs sm:text-sm pr-14'
+                }`}
+              >
+                {displaySubline}
+              </p>
+              <p
+                className={`text-white/85 ${
+                  isThumb ? 'text-[9px] pr-8' : 'text-xs sm:text-sm pr-14'
+                }`}
+                aria-hidden="true"
+              >
+                {displaySubline}
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* Right Hero Motion Graphic */}
@@ -589,8 +689,8 @@ export const MotionPresetVisual: React.FC<MotionPresetVisualProps> = ({
                 } overflow-hidden shadow-xl border-2 border-white/40 bg-white/95 flex items-center justify-center p-1`}
               >
                 <img
-                  src="/grab_rider_character.jpg"
-                  alt="ไรเดอร์ Grab พร้อมรถ Scoopy-i"
+                  src={displayCustomImage}
+                  alt={displayHeadline}
                   className="w-full h-full object-contain object-center drop-shadow-md"
                 />
               </div>

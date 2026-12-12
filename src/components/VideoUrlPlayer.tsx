@@ -106,7 +106,7 @@ export const VideoUrlPlayer: React.FC<VideoUrlPlayerProps> = ({
     });
 
     if (!result.ok) {
-      setErrorMessage(result.message);
+      setErrorMessage('message' in result ? result.message : 'ลิงก์วิดีโอไม่ถูกต้อง');
       return;
     }
 

@@ -1,13 +1,16 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Banknote,
+  Calculator,
   Check,
   CheckCircle2,
+  Delete,
   Download,
   Eye,
   EyeOff,
   Printer,
   QrCode,
+  RotateCcw,
   Share2,
   Sparkles,
   Split,
@@ -29,13 +32,14 @@ import {PromptPayQr} from './PromptPayQr';
 interface PaymentModalProps {
   isOpen: boolean;
   totalAmount: number;
-  initialMethod: PaymentMethod;
+  initialMethod: PaymentModalTab;
   settings: StoreSettings;
   media?: MediaSettings;
   now?: Date;
   onClose: () => void;
   onComplete: (payload: {
     method: PaymentMethod;
+    totalAmount?: number;
     cashReceived: number;
     changeAmount: number;
     qrAmount: number;
@@ -43,6 +47,8 @@ interface PaymentModalProps {
     note?: string;
   }) => Transaction;
 }
+
+export type PaymentModalTab = PaymentMethod | 'calculator';
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({
   isOpen,
@@ -54,7 +60,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onClose,
   onComplete,
 }) => {
-  const [method, setMethod] = useState<PaymentMethod>(initialMethod);
+
+  const [method, setMethod] = useState<PaymentModalTab>(initialMethod);
+  const [lastPaymentMethod, setLastPaymentMethod] = useState<PaymentMethod>(
+    initialMethod === 'calculator' ? 'promptpay' : initialMethod,
+  );
+  const [effectiveTotal, setEffectiveTotal] = useState<number>(totalAmount);
+  const [quickTotalInput, setQuickTotalInput] = useState<string>(
+    totalAmount > 0 ? String(totalAmount) : '',
+  );
+
+  // Calculator State (Permanently preserved between payment & calculator screens)
+  const [calcDisplay, setCalcDisplay] = useState<string>('0');
+  const [calcExpression, setCalcExpression] = useState<string>('');
+  const [calcPrevValue, setCalcPrevValue] = useState<number | null>(null);
+  const [calcOp, setCalcOp] = useState<string | null>(null);
+  const [calcWaitingForOperand, setCalcWaitingForOperand] = useState<boolean>(false);
+
   const [cashInput, setCashInput] = useState<string>('');
   const [splitCashInput, setSplitCashInput] = useState<string>('');
   const [note, setNote] = useState<string>('');
@@ -66,11 +88,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [showFullPromptPay, setShowFullPromptPay] = useState<boolean>(false);
 
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const quickTotalRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setMethod(initialMethod);
-      setCashInput(totalAmount % 1 === 0 ? String(totalAmount) : totalAmount.toFixed(2));
+      setLastPaymentMethod(initialMethod === 'calculator' ? 'promptpay' : initialMethod);
+      setEffectiveTotal(totalAmount);
+      setQuickTotalInput(totalAmount > 0 ? String(totalAmount) : '');
+      setCashInput('');
       const suggestedHalf = Math.floor(totalAmount / 2);
       setSplitCashInput(suggestedHalf > 0 ? String(suggestedHalf) : '0');
       setNote('');
@@ -78,20 +104,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       setIsClosingEffect(false);
       setActionFeedback(null);
       setShowFullPromptPay(false);
+      setCalcDisplay(totalAmount > 0 ? String(totalAmount) : '0');
+      setCalcExpression('');
+      setCalcPrevValue(null);
+      setCalcOp(null);
+      setCalcWaitingForOperand(false);
     }
   }, [isOpen, initialMethod, totalAmount]);
 
   if (!isOpen) return null;
 
+  const currentTotal = effectiveTotal;
+  const isCashEmpty = cashInput.trim() === '';
   const cashReceived = Math.max(0, parseFloat(cashInput) || 0);
-  const cashShort = cashReceived < totalAmount;
-  const changeAmount = cashShort ? 0 : Math.round((cashReceived - totalAmount) * 100) / 100;
+  const cashShort = isCashEmpty || cashReceived < currentTotal;
+  const changeAmount = cashShort ? 0 : Math.round((cashReceived - currentTotal) * 100) / 100;
 
   const splitCashVal = Math.max(0, parseFloat(splitCashInput) || 0);
-  const splitCashValid = splitCashVal > 0 && splitCashVal < totalAmount;
+  const splitCashValid = splitCashVal > 0 && splitCashVal < currentTotal;
   const splitQrRemaining = Math.max(
     0,
-    Math.round((totalAmount - Math.min(splitCashVal, totalAmount)) * 100) / 100,
+    Math.round((currentTotal - Math.min(splitCashVal, currentTotal)) * 100) / 100,
   );
 
   const showFeedback = (msg: string) => {
@@ -99,27 +132,169 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     setTimeout(() => setActionFeedback(null), 2500);
   };
 
+  const handleSelectTab = (tab: PaymentModalTab) => {
+    setMethod(tab);
+    if (tab !== 'calculator') {
+      setLastPaymentMethod(tab);
+    }
+  };
+
+  // Calculator logic
+  const handleCalcDigit = (digit: string) => {
+    if (calcWaitingForOperand) {
+      setCalcDisplay(digit === '.' ? '0.' : digit);
+      setCalcWaitingForOperand(false);
+    } else {
+      if (digit === '.') {
+        if (!calcDisplay.includes('.')) {
+          setCalcDisplay(calcDisplay + '.');
+        }
+      } else if (digit === '00') {
+        if (calcDisplay !== '0' && calcDisplay.length < 12) {
+          setCalcDisplay(calcDisplay + '00');
+        }
+      } else {
+        if (calcDisplay === '0') {
+          setCalcDisplay(digit);
+        } else if (calcDisplay.length < 12) {
+          setCalcDisplay(calcDisplay + digit);
+        }
+      }
+    }
+  };
+
+  const handleCalcOperator = (op: string) => {
+    const inputValue = parseFloat(calcDisplay) || 0;
+
+    if (calcPrevValue === null) {
+      setCalcPrevValue(inputValue);
+      setCalcExpression(`${inputValue} ${op}`);
+    } else if (calcOp) {
+      const current = calcPrevValue;
+      let result = current;
+      if (calcOp === '+') result = current + inputValue;
+      else if (calcOp === '-') result = current - inputValue;
+      else if (calcOp === '×' || calcOp === '*') result = current * inputValue;
+      else if (calcOp === '÷' || calcOp === '/') result = inputValue !== 0 ? current / inputValue : 0;
+
+      const rounded = Math.round(result * 100) / 100;
+      setCalcPrevValue(rounded);
+      setCalcDisplay(String(rounded));
+      setCalcExpression(`${rounded} ${op}`);
+    }
+
+    setCalcWaitingForOperand(true);
+    setCalcOp(op);
+  };
+
+  const handleCalcEquals = () => {
+    if (calcOp === null || calcPrevValue === null) return;
+    const inputValue = parseFloat(calcDisplay) || 0;
+    let result = calcPrevValue;
+    if (calcOp === '+') result = calcPrevValue + inputValue;
+    else if (calcOp === '-') result = calcPrevValue - inputValue;
+    else if (calcOp === '×' || calcOp === '*') result = calcPrevValue * inputValue;
+    else if (calcOp === '÷' || calcOp === '/') result = inputValue !== 0 ? calcPrevValue / inputValue : 0;
+
+    const rounded = Math.round(result * 100) / 100;
+    setCalcExpression(`${calcPrevValue} ${calcOp} ${inputValue} =`);
+    setCalcDisplay(String(rounded));
+    setCalcPrevValue(null);
+    setCalcOp(null);
+    setCalcWaitingForOperand(true);
+  };
+
+  const handleCalcClear = () => {
+    setCalcDisplay('0');
+    setCalcExpression('');
+    setCalcPrevValue(null);
+    setCalcOp(null);
+    setCalcWaitingForOperand(false);
+  };
+
+  const handleCalcBackspace = () => {
+    if (calcWaitingForOperand) return;
+    if (calcDisplay.length <= 1 || (calcDisplay.length === 2 && calcDisplay.startsWith('-'))) {
+      setCalcDisplay('0');
+    } else {
+      setCalcDisplay(calcDisplay.slice(0, -1));
+    }
+  };
+
+  const handleApplyQuickTotal = (rawVal: string) => {
+    setQuickTotalInput(rawVal);
+    const parsed = Math.max(0, Math.round((parseFloat(rawVal) || 0) * 100) / 100);
+    setEffectiveTotal(parsed);
+    if (parsed > 0 && (parseFloat(splitCashInput) || 0) === 0) {
+      setSplitCashInput(String(Math.floor(parsed / 2)));
+    }
+  };
+
+  const resolveCalcValue = (): number => {
+    const inputValue = parseFloat(calcDisplay) || 0;
+    if (calcOp !== null && calcPrevValue !== null && !calcWaitingForOperand) {
+      let result = calcPrevValue;
+      if (calcOp === '+') result = calcPrevValue + inputValue;
+      else if (calcOp === '-') result = calcPrevValue - inputValue;
+      else if (calcOp === '×' || calcOp === '*') result = calcPrevValue * inputValue;
+      else if (calcOp === '÷' || calcOp === '/') result = inputValue !== 0 ? calcPrevValue / inputValue : 0;
+      const rounded = Math.round(result * 100) / 100;
+      setCalcExpression(`${calcPrevValue} ${calcOp} ${inputValue} =`);
+      setCalcDisplay(String(rounded));
+      setCalcPrevValue(null);
+      setCalcOp(null);
+      setCalcWaitingForOperand(true);
+      return Math.max(0, rounded);
+    }
+    return Math.max(0, Math.round(inputValue * 100) / 100);
+  };
+
+  const handleApplyCalcToTotal = () => {
+    const val = resolveCalcValue();
+    if (val > 0) {
+      setEffectiveTotal(val);
+      setQuickTotalInput(String(val));
+      showFeedback(`ปรับยอดชำระเป็น ${formatBaht(val)} เรียบร้อย`);
+    }
+    setMethod(lastPaymentMethod);
+  };
+
+  const handleApplyCalcToCash = () => {
+    const val = resolveCalcValue();
+    setCashInput(val % 1 === 0 ? String(val) : val.toFixed(2));
+    showFeedback(`บันทึกเงินสดรับมา ${formatBaht(val)} เรียบร้อย`);
+    setMethod('cash');
+    setLastPaymentMethod('cash');
+  };
+
   const handleConfirmCash = () => {
-    if (cashShort) return;
+    if (currentTotal <= 0 || cashShort) return;
     playSuccessChime(settings.soundEnabled);
     const tx = onComplete({
       method: 'cash',
+      totalAmount: currentTotal,
       cashReceived,
       changeAmount,
       qrAmount: 0,
-      cashPart: totalAmount,
+      cashPart: currentTotal,
       note: note.trim() || undefined,
     });
     setCompletedTx(tx);
   };
 
   const handleConfirmPromptPay = () => {
+    if (currentTotal <= 0) {
+      showFeedback('กรุณาระบุยอดเงินที่ได้รับก่อนบันทึกบิล');
+      quickTotalRef.current?.focus();
+      return;
+    }
     playSuccessChime(settings.soundEnabled);
     const tx = onComplete({
       method: 'promptpay',
+      totalAmount: currentTotal,
       cashReceived: 0,
       changeAmount: 0,
-      qrAmount: totalAmount,
+      qrAmount: currentTotal,
       cashPart: 0,
       note: note.trim() || undefined,
     });
@@ -131,6 +306,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     playSuccessChime(settings.soundEnabled);
     const tx = onComplete({
       method: 'split',
+      totalAmount: currentTotal,
       cashReceived: splitCashVal,
       changeAmount: 0,
       qrAmount: splitQrRemaining,
@@ -257,12 +433,38 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       .replace(/\s{2,}/g, ' ')
       .trim() || 'สะดวก ปลอดภัย สแกนจ่ายได้ทุกธนาคาร · ตรวจสอบยอดเงินก่อนยืนยัน · ขอบคุณที่ใช้บริการครับ';
 
-  const marqueeSpeedClass =
+  const marqueeSpeedKey =
     media?.marqueeSpeed === 'slow'
-      ? 'animate-marquee-slow'
+      ? 'slow'
       : media?.marqueeSpeed === 'fast'
-        ? 'animate-marquee-fast'
-        : 'animate-marquee-medium';
+        ? 'fast'
+        : 'medium';
+
+  const marqueeStyle = media?.marqueeStyle || 'scroll';
+  const marqueeHorizClass =
+    marqueeStyle === 'scroll-right'
+      ? `animate-marquee-right-${marqueeSpeedKey}`
+      : `animate-marquee-${marqueeSpeedKey}`;
+  const marqueeVertClass =
+    marqueeStyle === 'scroll-down'
+      ? `animate-marquee-down-${marqueeSpeedKey}`
+      : `animate-marquee-up-${marqueeSpeedKey}`;
+  const marqueeBlinkClass =
+    marqueeStyle === 'blink' || media?.marqueeBlink
+      ? `animate-marquee-blink-${marqueeSpeedKey}`
+      : '';
+
+  const marqueeSize = media?.marqueeSize || 'md';
+  const marqueeTextSizeClass =
+    marqueeSize === 'sm'
+      ? 'text-xs font-semibold'
+      : marqueeSize === 'lg'
+        ? 'text-base sm:text-lg font-bold'
+        : marqueeSize === 'xl'
+          ? 'text-lg sm:text-xl font-bold'
+          : marqueeSize === '2xl'
+            ? 'text-xl sm:text-2xl font-extrabold'
+            : 'text-sm font-semibold';
 
   return (
     <div
@@ -275,18 +477,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     >
       <div
         ref={modalRef}
-        className={`w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col relative transition-all ${
+        className={`w-full sm:max-w-xl bg-white h-dvh sm:h-auto sm:max-h-[96vh] rounded-none sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col relative transition-all ${
           isClosingEffect ? 'animate-modal-exit' : ''
         }`}
       >
         {/* Top Brand Green Bar */}
         <div className="h-1.5 w-full bg-[#00B14F] shrink-0" />
 
-        {/* Comprehensive Top Bar Showing All Header Info (Logo, Driver, Vehicle, Date/Time, Welcome) */}
-        <div className="bg-gradient-to-r from-slate-50 via-white to-[#EAFBF1]/60 px-4 sm:px-5 py-3 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+        {/* Comprehensive Top Bar Showing All Header Info (Logo, Driver, Vehicle, Date/Time, Total Amount, Close) */}
+        <div className="bg-gradient-to-r from-slate-50 via-white to-[#EAFBF1]/60 px-3.5 sm:px-5 py-2 sm:py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-2.5 shrink-0">
           {/* Left: Framed Logo + Driver Info */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border border-slate-200/90 bg-white shadow-xs flex items-center justify-center overflow-hidden shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-slate-200/90 bg-white shadow-xs flex items-center justify-center overflow-hidden shrink-0">
               {settings.headerLogoDataUrl ? (
                 <img
                   src={settings.headerLogoDataUrl}
@@ -295,7 +497,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#EAFBF1] to-white text-[#00B14F]">
-                  <User className="w-6 h-6" />
+                  <User className="w-5 h-5" />
                 </div>
               )}
             </div>
@@ -304,7 +506,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <p className="font-display font-extrabold text-sm sm:text-base text-[#1A1D1F] leading-snug truncate max-w-full">
                 {driverName}
               </p>
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-display font-bold text-xs text-[#00883D] leading-none">
                   {driverVehicle}
                 </span>
@@ -319,22 +521,24 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
           </div>
 
-          {/* Right: Welcome Greeting + Close Button */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden xs:flex flex-col items-end text-right">
-              <span className="font-display font-black text-xs sm:text-sm text-[#00883D] leading-tight">
-                {welcomeText}
-              </span>
-              <span className="font-display font-medium text-[10px] text-slate-500 leading-none mt-0.5">
-                {welcomeSub}
-              </span>
-            </div>
+          {/* Right: Total Amount Badge + Welcome Greeting + Close Button */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {!completedTx && (
+              <div className="flex flex-col items-end text-right">
+                <span className="text-[10px] font-display font-semibold text-slate-500 leading-none">
+                  ยอดชำระ
+                </span>
+                <span className="font-mono-tabular font-black text-lg sm:text-xl text-[#00883D] leading-tight">
+                  {formatBaht(currentTotal)}
+                </span>
+              </div>
+            )}
 
             <button
               type="button"
               onClick={handleNextCustomerWithEffect}
               aria-label="ปิดหน้าต่าง"
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition-colors"
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -343,34 +547,87 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         {/* Running Marquee Text Bar Directly Under Driver Info (Active during QR display) */}
         {isQrShowing && (
-          <div className="w-full bg-[#00883D] text-white py-1.5 px-3 overflow-hidden border-b border-[#007032] flex items-center shrink-0 shadow-2xs select-none">
-            <div className="overflow-hidden flex-1 relative whitespace-nowrap">
-              <div
-                className={`flex w-max whitespace-nowrap will-change-transform ${marqueeSpeedClass}`}
-              >
-                <span className="font-display text-xs font-semibold tracking-wide text-white/95 pr-12">
-                  {marqueeText}
-                </span>
-                <span
-                  className="font-display text-xs font-semibold tracking-wide text-white/95 pr-12"
-                  aria-hidden="true"
+          <div className="w-full bg-[#00883D] text-white py-1 px-3 overflow-hidden border-b border-[#007032] flex items-center shrink-0 shadow-2xs select-none">
+            <div className="overflow-hidden flex-1 relative whitespace-nowrap text-xs">
+              {marqueeStyle === 'scroll' || marqueeStyle === 'scroll-right' ? (
+                <div
+                  className={`flex w-max whitespace-nowrap will-change-transform ${marqueeHorizClass}`}
+                >
+                  <span
+                    className={`font-display tracking-wide text-white/95 pr-12 ${marqueeTextSizeClass} ${marqueeBlinkClass}`}
+                  >
+                    {marqueeText}
+                  </span>
+                  <span
+                    className={`font-display tracking-wide text-white/95 pr-12 ${marqueeTextSizeClass} ${marqueeBlinkClass}`}
+                    aria-hidden="true"
+                  >
+                    {marqueeText}
+                  </span>
+                </div>
+              ) : marqueeStyle === 'scroll-up' || marqueeStyle === 'scroll-down' ? (
+                <div className="relative overflow-hidden w-full">
+                  <div
+                    className={`invisible font-display text-center truncate ${marqueeTextSizeClass}`}
+                    aria-hidden="true"
+                  >
+                    {marqueeText}
+                  </div>
+                  <div
+                    className={`absolute inset-x-0 top-0 flex flex-col will-change-transform ${marqueeVertClass}`}
+                  >
+                    <div
+                      className={`font-display text-center truncate pb-2 text-white/95 ${marqueeTextSizeClass} ${marqueeBlinkClass}`}
+                    >
+                      {marqueeText}
+                    </div>
+                    <div
+                      className={`font-display text-center truncate pb-2 text-white/95 ${marqueeTextSizeClass} ${marqueeBlinkClass}`}
+                      aria-hidden="true"
+                    >
+                      {marqueeText}
+                    </div>
+                  </div>
+                </div>
+              ) : marqueeStyle === 'blink' ? (
+                <div
+                  className={`text-center font-display truncate text-white/95 ${marqueeTextSizeClass} animate-marquee-blink-${marqueeSpeedKey}`}
                 >
                   {marqueeText}
-                </span>
-              </div>
+                </div>
+              ) : marqueeStyle === 'fade' ? (
+                <div
+                  className={`text-center font-display truncate text-white/95 ${marqueeTextSizeClass} animate-fade-cycle ${marqueeBlinkClass}`}
+                >
+                  {marqueeText}
+                </div>
+              ) : (
+                <div
+                  className={`text-center font-display truncate text-white/95 ${marqueeTextSizeClass} ${marqueeBlinkClass}`}
+                >
+                  {marqueeText}
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* Modal Action Status Banner */}
-        <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-3 text-xs shrink-0">
-          <span className="font-display font-semibold text-slate-700">
-            {completedTx ? 'สถานะ: รับชำระเรียบร้อย' : 'เลือกวิธีชำระเงินของลูกค้า'}
-          </span>
-          <span className="font-mono-tabular font-bold text-sm text-[#00883D]">
-            ยอดชำระ: {formatBaht(totalAmount)}
-          </span>
-        </div>
+        {/* Modal Action Status Banner (Shown when transaction is completed) */}
+        {completedTx && (
+          <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+            <span className="font-display font-bold text-sm text-slate-800">
+              สถานะ: รับชำระเรียบร้อย
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xs font-display font-semibold text-slate-600">
+                ยอดรวม:
+              </span>
+              <span className="font-mono-tabular font-black text-xl text-[#00883D]">
+                {formatBaht(completedTx.totalAmount)}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Toast / Action Feedback */}
         {actionFeedback && (
@@ -381,7 +638,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         )}
 
         {/* Content Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1">
+        <div className="p-2.5 sm:p-4 overflow-y-auto flex-1 flex flex-col">
           {completedTx ? (
             <div className="flex flex-col items-center text-center py-1">
               <div className="relative mb-3">
@@ -401,16 +658,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               </p>
 
               {/* Receipt Breakdown Card */}
-              <div className="w-full mt-4 rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm space-y-2.5 text-left">
+              <div className="w-full mt-4 rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm sm:text-base space-y-2.5 text-left">
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-600">ช่องทางชำระเงิน</span>
+                  <span className="text-slate-700 font-medium">ช่องทางชำระเงิน</span>
                   <span className="font-display font-bold text-[#1A1D1F]">
                     {getPaymentMethodLabel(completedTx.method)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-600">ยอดรวมสุทธิ</span>
-                  <span className="font-mono-tabular font-bold text-xl text-[#00B14F]">
+                  <span className="text-slate-700 font-semibold">ยอดรวมสุทธิ</span>
+                  <span className="font-mono-tabular font-black text-2xl sm:text-3xl text-[#00B14F]">
                     {formatBaht(completedTx.totalAmount)}
                   </span>
                 </div>
@@ -499,61 +756,201 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Payment Method Switcher */}
-              <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mb-4">
+              {/* Payment Method Switcher (Cash, QR, Split, Calculator) */}
+              <div className="grid grid-cols-4 gap-1 p-0.5 bg-slate-100 rounded-xl mb-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setMethod('cash')}
-                  className={`py-2.5 px-2 rounded-lg text-xs sm:text-sm font-display font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  onClick={() => handleSelectTab('cash')}
+                  className={`py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
                     method === 'cash'
-                      ? 'bg-white text-[#00883D] shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-emerald-700 hover:bg-emerald-50'
                   }`}
                 >
-                  <Banknote className="w-4 h-4 text-[#00B14F] shrink-0" />
+                  <Banknote className={`w-3.5 h-3.5 shrink-0 ${method === 'cash' ? 'text-white' : 'text-emerald-600'}`} />
                   <span>เงินสด</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMethod('promptpay')}
-                  className={`py-2.5 px-2 rounded-lg text-xs sm:text-sm font-display font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  onClick={() => handleSelectTab('promptpay')}
+                  className={`py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
                     method === 'promptpay'
-                      ? 'bg-white text-[#00883D] shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#0052A5] text-white shadow-xs'
+                      : 'text-[#0052A5] hover:bg-blue-50'
                   }`}
                 >
-                  <QrCode className="w-4 h-4 text-[#00B14F] shrink-0" />
+                  <QrCode className={`w-3.5 h-3.5 shrink-0 ${method === 'promptpay' ? 'text-white' : 'text-[#0052A5]'}`} />
                   <span>QR พร้อมเพย์</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMethod('split')}
-                  className={`py-2.5 px-2 rounded-lg text-xs sm:text-sm font-display font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  onClick={() => handleSelectTab('split')}
+                  className={`py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
                     method === 'split'
-                      ? 'bg-white text-[#00883D] shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-violet-600 text-white shadow-xs'
+                      : 'text-violet-700 hover:bg-violet-50'
                   }`}
                 >
-                  <Split className="w-4 h-4 text-[#1A1D1F] shrink-0" />
+                  <Split className={`w-3.5 h-3.5 shrink-0 ${method === 'split' ? 'text-white' : 'text-violet-600'}`} />
                   <span>เงินสด+QR</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('calculator')}
+                  className={`py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
+                    method === 'calculator'
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : 'text-amber-800 hover:bg-amber-50'
+                  }`}
+                >
+                  <Calculator className={`w-3.5 h-3.5 shrink-0 ${method === 'calculator' ? 'text-white' : 'text-amber-600'}`} />
+                  <span>เครื่องคิดเลข</span>
                 </button>
               </div>
 
               {/* Method 1: Cash */}
               {method === 'cash' && (
                 <div className="space-y-4">
+                  {currentTotal <= 0 && (
+                    <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-display font-bold text-amber-900">
+                          ระบุยอดที่ต้องชำระก่อนรับเงินสด
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('calculator')}
+                          className="text-xs font-display font-bold text-[#00883D] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Calculator className="w-3.5 h-3.5" />
+                          <span>เปิดเครื่องคิดเลข</span>
+                        </button>
+                      </div>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        value={quickTotalInput}
+                        onChange={(e) => handleApplyQuickTotal(e.target.value)}
+                        placeholder="กรอกยอดค่าบริการ (บาท)..."
+                        className="w-full h-11 px-3.5 rounded-xl border border-amber-300 bg-white font-mono-tabular font-bold text-lg text-right text-[#1A1D1F] focus:border-[#00B14F] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Framed Cash Received & Change Verification Box (Moved Above Cash Input) */}
+                  <div
+                    className={`rounded-2xl border-2 p-3.5 sm:p-4 space-y-3 ${
+                      isCashEmpty
+                        ? 'bg-slate-50 border-slate-200'
+                        : cashShort
+                          ? 'bg-rose-50/75 border-rose-300'
+                          : 'bg-[#EAFBF1]/80 border-[#00B14F]/45'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs sm:text-sm font-display font-bold text-slate-600 border-b border-slate-200/80 pb-2">
+                      <span>ตรวจสอบยอดรับเงินสดและเงินทอน</span>
+                      <span className="font-mono-tabular text-slate-900">
+                        ยอดชำระ {formatBaht(currentTotal)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                      <div className="rounded-xl bg-white border border-slate-200 p-3 flex flex-col justify-between shadow-2xs">
+                        <span className="text-xs sm:text-sm font-display font-bold text-slate-600">
+                          จำนวนเงินที่รับมา
+                        </span>
+                        <span className="font-mono-tabular font-black text-2xl sm:text-3xl text-[#1A1D1F] tabular-nums mt-1 text-right truncate">
+                          {isCashEmpty ? '—' : formatBaht(cashReceived)}
+                        </span>
+                      </div>
+
+                      <div
+                        className={`rounded-xl border p-3 flex flex-col justify-between shadow-2xs ${
+                          isCashEmpty
+                            ? 'bg-white border-slate-200 text-slate-500'
+                            : cashShort
+                              ? 'bg-rose-100/90 border-rose-300 text-rose-700'
+                              : 'bg-emerald-600 border-emerald-700 text-white'
+                        }`}
+                      >
+                        <span
+                          className={`text-xs sm:text-sm font-display font-bold ${
+                            isCashEmpty
+                              ? 'text-slate-600'
+                              : cashShort
+                                ? 'text-rose-800'
+                                : 'text-emerald-50'
+                          }`}
+                        >
+                          {!isCashEmpty && cashShort ? 'ยอดเงินสดขาดอีก' : 'เงินทอนลูกค้า'}
+                        </span>
+                        <span className="font-mono-tabular font-black text-2xl sm:text-3xl tabular-nums mt-1 text-right truncate">
+                          {isCashEmpty
+                            ? '—'
+                            : cashShort
+                              ? formatBaht(currentTotal - cashReceived)
+                              : formatBaht(changeAmount)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {!isCashEmpty && (
+                      <p
+                        className={`text-xs sm:text-sm font-display font-bold text-center ${
+                          cashShort ? 'text-rose-700' : 'text-[#00883D]'
+                        }`}
+                      >
+                        {cashShort
+                          ? `กรุณารับเงินเพิ่มอีก ${formatBaht(currentTotal - cashReceived)} เพื่อให้ครบยอดชำระ`
+                          : `รับมา ${formatBaht(cashReceived)} − ยอดชำระ ${formatBaht(currentTotal)} = ทอน ${formatBaht(changeAmount)}`}
+                      </p>
+                    )}
+                  </div>
+
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      จำนวนเงินสดที่รับมา (บาท)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={cashInput}
-                      onChange={(e) => setCashInput(e.target.value)}
-                      className="w-full h-14 px-4 rounded-xl border-2 border-slate-200 focus:border-[#00B14F] focus:outline-none font-mono-tabular font-bold text-2xl text-right text-[#1A1D1F]"
-                    />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="cash-received-input"
+                        className="text-sm sm:text-base font-display font-bold text-slate-800"
+                      >
+                        จำนวนเงินสดที่รับมา (บาท)
+                      </label>
+                      {!isCashEmpty && (
+                        <button
+                          type="button"
+                          onClick={() => setCashInput('')}
+                          className="text-xs font-display font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          ล้างช่องกรอก
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="cash-received-input"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        autoFocus
+                        value={cashInput}
+                        onChange={(e) => setCashInput(e.target.value)}
+                        placeholder="กรอกจำนวนเงินที่รับมา..."
+                        className="w-full h-16 px-4 pr-11 rounded-2xl border-2 border-slate-300 bg-white focus:border-[#00B14F] focus:ring-4 focus:ring-[#00B14F]/15 focus:outline-none font-mono-tabular font-black text-3xl sm:text-4xl text-right text-[#1A1D1F] placeholder:font-sans placeholder:text-base sm:placeholder:text-lg placeholder:font-medium placeholder:text-slate-400"
+                      />
+                      {!isCashEmpty && (
+                        <button
+                          type="button"
+                          onClick={() => setCashInput('')}
+                          aria-label="ล้างจำนวนเงิน"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -561,10 +958,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       type="button"
                       onClick={() =>
                         setCashInput(
-                          totalAmount % 1 === 0 ? String(totalAmount) : totalAmount.toFixed(2),
+                          currentTotal % 1 === 0 ? String(currentTotal) : currentTotal.toFixed(2),
                         )
                       }
-                      className="h-10 rounded-xl bg-[#EAFBF1] hover:bg-[#D7F5E3] text-[#00883D] font-display font-bold text-xs cursor-pointer"
+                      className="h-11 rounded-xl bg-[#EAFBF1] hover:bg-[#D7F5E3] text-[#00883D] font-display font-extrabold text-sm cursor-pointer"
                     >
                       พอดี
                     </button>
@@ -573,28 +970,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         key={bill}
                         type="button"
                         onClick={() => setCashInput(String(bill))}
-                        className="h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono-tabular font-semibold text-xs cursor-pointer"
+                        className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-mono-tabular font-bold text-sm cursor-pointer"
                       >
                         ฿{bill}
                       </button>
                     ))}
-                  </div>
-
-                  <div
-                    className={`rounded-2xl p-4 flex items-center justify-between border ${
-                      cashShort
-                        ? 'bg-rose-50 border-rose-200 text-rose-700'
-                        : 'bg-[#EAFBF1] border-[#BBF7D0] text-[#00883D]'
-                    }`}
-                  >
-                    <span className="font-display font-semibold text-sm">
-                      {cashShort ? 'ยอดเงินสดยังไม่ครบ' : 'เงินทอนลูกค้า'}
-                    </span>
-                    <span className="font-mono-tabular font-bold text-2xl">
-                      {cashShort
-                        ? `ขาด ${formatBaht(totalAmount - cashReceived)}`
-                        : formatBaht(changeAmount)}
-                    </span>
                   </div>
 
                   <div>
@@ -606,30 +986,30 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#00B14F] focus:outline-none"
                     />
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={cashShort}
-                    onClick={handleConfirmCash}
-                    className="w-full h-13 rounded-xl bg-[#00B14F] hover:bg-[#009944] disabled:opacity-45 text-white font-display font-bold text-base shadow-sm cursor-pointer"
-                  >
-                    ยืนยันรับเงินสด · {formatBaht(totalAmount)}
-                  </button>
                 </div>
               )}
 
               {/* Method 2: PromptPay QR (Scan Screen) */}
               {method === 'promptpay' && (
-                <div className="flex flex-col items-center space-y-3.5">
-                  <PromptPayQr promptPayId={settings.promptPayId} amount={totalAmount} size={210} />
+                <div className="flex flex-col items-center flex-1 justify-center space-y-1.5 py-0.5">
+                  <PromptPayQr promptPayId={settings.promptPayId} amount={currentTotal} size={210} />
 
-                  <div className="w-full rounded-2xl bg-gradient-to-br from-slate-50 to-[#EAFBF1]/40 border border-slate-200 px-4 py-3 text-center space-y-1">
-                    <p className="text-sm font-display font-bold text-[#1A1D1F]">
-                      {settings.promptPayAccountName || settings.storeName}
-                    </p>
-                    <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 font-mono-tabular">
-                      <span>เลขพร้อมเพย์:</span>
-                      <span className="font-bold text-slate-700 tracking-wide">
+                  {/* High-visibility Account & Amount Box under QR */}
+                  <div className="w-full max-w-sm rounded-2xl bg-gradient-to-b from-[#EAFBF1] to-white border-2 border-[#00B14F]/40 p-3 sm:p-3.5 text-center shadow-xs space-y-1.5">
+                    {/* Account Name */}
+                    <div className="flex flex-col items-center justify-center">
+                      <span className="text-xs sm:text-sm font-display font-extrabold text-slate-600 leading-none">
+                        ชื่อบัญชี:
+                      </span>
+                      <p className="font-display font-black text-lg sm:text-xl md:text-2xl text-[#1A1D1F] tracking-wide leading-tight mt-1">
+                        {settings.promptPayAccountName || settings.storeName}
+                      </p>
+                    </div>
+
+                    {/* PromptPay ID */}
+                    <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm text-slate-600 font-mono-tabular">
+                      <span className="font-semibold text-slate-500">เลขพร้อมเพย์:</span>
+                      <span className="font-bold text-slate-800 tracking-wider">
                         {showFullPromptPay
                           ? formatPromptPayDisplay(settings.promptPayId)
                           : formatPromptPayMasked(settings.promptPayId)}
@@ -648,31 +1028,70 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         )}
                       </button>
                     </div>
-                    <p className="text-lg font-mono-tabular font-extrabold text-[#00B14F] pt-0.5">
-                      ยอดสแกนจ่าย {formatBaht(totalAmount)}
-                    </p>
+
+                    {/* Total Amount (Prominently Highlighted, Large & Clear) */}
+                    <div className="pt-2 border-t-2 border-[#00B14F]/20 flex flex-col items-center justify-center gap-1.5">
+                      <div className="flex items-baseline justify-center gap-2 flex-wrap">
+                        <span className="text-sm sm:text-base font-display font-extrabold text-[#00883D] leading-none">
+                          ยอดชำระ:
+                        </span>
+                        {currentTotal > 0 ? (
+                          <span className="font-mono-tabular font-black text-3xl sm:text-4xl text-[#00883D] tracking-tight leading-none">
+                            {formatBaht(currentTotal)}
+                          </span>
+                        ) : (
+                          <span className="font-display font-extrabold text-base sm:text-lg text-[#0052A5]">
+                            QR ไม่ระบุยอด (สแกนกรอกเอง)
+                          </span>
+                        )}
+                      </div>
+
+                      {currentTotal <= 0 && (
+                        <div className="w-full flex items-center gap-1.5 pt-1">
+                          <input
+                            ref={quickTotalRef}
+                            type="number"
+                            inputMode="decimal"
+                            step="0.01"
+                            min="0"
+                            value={quickTotalInput}
+                            onChange={(e) => handleApplyQuickTotal(e.target.value)}
+                            placeholder="ระบุยอดเงิน (บาท) เพื่อล็อกยอดใน QR..."
+                            className="flex-1 h-9 px-3 rounded-lg border border-[#00B14F]/40 bg-white font-mono-tabular font-bold text-sm text-right text-[#1A1D1F] focus:border-[#00B14F] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTab('calculator')}
+                            className="h-9 px-2.5 rounded-lg bg-[#00B14F] hover:bg-[#009944] text-white font-display font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            <Calculator className="w-3.5 h-3.5" />
+                            <span>คิดเลข</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* QR Image Quick Actions (บันทึกไฟล์ QR & แชร์) */}
-                  <div className="w-full grid grid-cols-2 gap-2">
+                  <div className="w-full max-w-sm grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       disabled={isExporting}
-                      onClick={() => handleSaveQrCard(totalAmount)}
-                      className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs sm:text-sm font-display font-bold text-slate-800 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                      onClick={() => handleSaveQrCard(currentTotal)}
+                      className="h-8.5 rounded-lg bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs font-display font-bold text-slate-800 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
                       title="บันทึกรูปภาพ QR Code พร้อมเพย์ลงเครื่อง"
                     >
-                      <Download className="w-4 h-4 text-[#00B14F]" />
+                      <Download className="w-3.5 h-3.5 text-[#00B14F]" />
                       <span>บันทึกไฟล์ QR</span>
                     </button>
                     <button
                       type="button"
                       disabled={isExporting}
-                      onClick={() => handleShareQrCard(totalAmount)}
-                      className="h-11 rounded-xl bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs sm:text-sm font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
+                      onClick={() => handleShareQrCard(currentTotal)}
+                      className="h-8.5 rounded-lg bg-white border border-slate-200 hover:border-[#00B14F]/60 hover:bg-[#EAFBF1] text-xs font-display font-bold text-[#00883D] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
                       title="แชร์ QR Code ไปยังแอปอื่น"
                     >
-                      <Share2 className="w-4 h-4 text-[#00883D]" />
+                      <Share2 className="w-3.5 h-3.5 text-[#00883D]" />
                       <span>แชร์ QR</span>
                     </button>
                   </div>
@@ -682,43 +1101,64 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="หมายเหตุรายการ (ไม่บังคับ)"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#00B14F] focus:outline-none"
+                    className="w-full max-w-sm h-8.5 px-3 rounded-lg border border-slate-200 text-xs focus:border-[#00B14F] focus:outline-none"
                   />
-
-                  <button
-                    type="button"
-                    onClick={handleConfirmPromptPay}
-                    className="w-full h-13 rounded-xl bg-[#00B14F] hover:bg-[#009944] text-white font-display font-bold text-base shadow-sm cursor-pointer"
-                  >
-                    ยืนยันได้รับเงิน QR พร้อมเพย์แล้ว
-                  </button>
                 </div>
               )}
 
               {/* Method 3: Split (Cash + PromptPay QR) */}
               {method === 'split' && (
                 <div className="space-y-4">
+                  {currentTotal <= 0 && (
+                    <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-display font-bold text-amber-900">
+                          ระบุยอดรวมที่ต้องชำระก่อนแบ่งจ่าย เงินสด+QR
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('calculator')}
+                          className="text-xs font-display font-bold text-[#00883D] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Calculator className="w-3.5 h-3.5" />
+                          <span>เปิดเครื่องคิดเลข</span>
+                        </button>
+                      </div>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        value={quickTotalInput}
+                        onChange={(e) => handleApplyQuickTotal(e.target.value)}
+                        placeholder="กรอกยอดรวม (บาท)..."
+                        className="w-full h-11 px-3.5 rounded-xl border border-amber-300 bg-white font-mono-tabular font-bold text-lg text-right text-[#1A1D1F] focus:border-[#00B14F] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      <label className="block text-sm font-display font-bold text-slate-800 mb-1.5">
                         1. จ่ายด้วยเงินสด (บาท)
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="0.01"
                         min="0"
-                        max={totalAmount}
+                        max={currentTotal}
                         value={splitCashInput}
                         onChange={(e) => setSplitCashInput(e.target.value)}
-                        className="w-full h-11 px-3 rounded-xl bg-white border border-slate-200 font-mono-tabular font-bold text-xl text-right text-[#1A1D1F] focus:outline-none focus:border-[#00B14F]"
+                        className="w-full h-13 px-3 rounded-xl bg-white border border-slate-300 font-mono-tabular font-black text-2xl text-right text-[#1A1D1F] focus:outline-none focus:border-[#00B14F]"
                       />
                     </div>
 
                     <div className="p-3.5 rounded-2xl bg-[#EAFBF1] border border-[#BBF7D0] flex flex-col justify-between">
-                      <span className="text-xs font-semibold text-[#00883D]">
+                      <span className="text-sm font-display font-bold text-[#00883D]">
                         2. ยอดคงเหลือสแกน QR พร้อมเพย์
                       </span>
-                      <div className="font-mono-tabular font-bold text-2xl text-right text-[#00B14F] mt-1">
+                      <div className="font-mono-tabular font-black text-3xl text-right text-[#00B14F] mt-1">
                         {formatBaht(splitQrRemaining)}
                       </div>
                     </div>
@@ -728,14 +1168,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        setSplitCashInput(String(Math.round((totalAmount / 2) * 100) / 100))
+                        setSplitCashInput(String(Math.round((currentTotal / 2) * 100) / 100))
                       }
                       className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
                     >
                       แบ่งครึ่ง 50%
                     </button>
                     {[20, 50, 100, 500]
-                      .filter((v) => v < totalAmount)
+                      .filter((v) => v < currentTotal)
                       .map((v) => (
                         <button
                           key={v}
@@ -750,7 +1190,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
                   {!splitCashValid ? (
                     <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800 text-center">
-                      กรุณาระบุยอดเงินสดมากกว่า 0 และน้อยกว่ายอดรวม ({formatBaht(totalAmount)}) เพื่อสร้าง QR สำหรับยอดที่เหลือ
+                      กรุณาระบุยอดเงินสดมากกว่า 0 และน้อยกว่ายอดรวม ({formatBaht(currentTotal)}) เพื่อสร้าง QR สำหรับยอดที่เหลือ
                     </div>
                   ) : (
                     <div className="flex flex-col items-center pt-1 space-y-2">
@@ -759,9 +1199,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         amount={splitQrRemaining}
                         size={176}
                       />
-                      <p className="text-xs text-slate-500">
+                      <p className="text-sm font-display font-bold text-slate-700">
                         สแกนจ่ายส่วนที่เหลือ{' '}
-                        <span className="font-mono-tabular font-bold text-[#00B14F]">
+                        <span className="font-mono-tabular font-black text-xl sm:text-2xl text-[#00883D] ml-1">
                           {formatBaht(splitQrRemaining)}
                         </span>
                       </p>
@@ -804,19 +1244,220 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#00B14F] focus:outline-none"
                   />
 
-                  <button
-                    type="button"
-                    disabled={!splitCashValid}
-                    onClick={handleConfirmSplit}
-                    className="w-full h-13 rounded-xl bg-[#00B14F] hover:bg-[#009944] disabled:opacity-45 text-white font-display font-bold text-base shadow-sm cursor-pointer"
-                  >
-                    ยืนยันรับเงินสด {formatBaht(splitCashVal)} + QR {formatBaht(splitQrRemaining)}
-                  </button>
+                </div>
+              )}
+
+              {/* Method 4: Calculator (Preserves state across payment screens) */}
+              {method === 'calculator' && (
+                <div className="flex flex-col space-y-2.5 flex-1">
+                  {/* Calculator Display */}
+                  <div className="rounded-2xl bg-slate-900 text-white p-3.5 shadow-inner flex flex-col items-end justify-between min-h-[92px]">
+                    <div className="w-full flex items-center justify-between text-[11px] text-slate-400 font-mono-tabular">
+                      <span>ยอดชำระเดิม: {formatBaht(currentTotal)}</span>
+                      <span className="truncate max-w-[55%] text-right text-amber-300">
+                        {calcExpression || 'เครื่องคิดเลข'}
+                      </span>
+                    </div>
+                    <div className="w-full text-right font-mono-tabular font-black text-3xl sm:text-4xl tracking-tight truncate mt-1">
+                      {calcDisplay}
+                    </div>
+                  </div>
+
+                  {/* Quick Apply Actions */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleApplyCalcToTotal}
+                      className="h-10 rounded-xl bg-[#EAFBF1] hover:bg-[#D7F5E3] border border-[#00B14F]/30 text-[#00883D] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span className="whitespace-nowrap">ตั้งเป็นยอดชำระใหม่</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyCalcToCash}
+                      className="h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Banknote className="w-4 h-4 shrink-0" />
+                      <span className="whitespace-nowrap">ใส่เป็นเงินสดรับมา</span>
+                    </button>
+                  </div>
+
+                  {/* 4x5 Calculator Grid */}
+                  <div className="grid grid-cols-4 gap-2 flex-1">
+                    <button
+                      type="button"
+                      onClick={handleCalcClear}
+                      className="h-12 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-display font-extrabold text-sm flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>C</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCalcBackspace}
+                      aria-label="ลบตัวเลข"
+                      className="h-12 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+                    >
+                      <Delete className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCalcOperator('÷')}
+                      className="h-12 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-mono-tabular font-bold text-xl cursor-pointer"
+                    >
+                      ÷
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCalcOperator('×')}
+                      className="h-12 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-mono-tabular font-bold text-xl cursor-pointer"
+                    >
+                      ×
+                    </button>
+
+                    {['7', '8', '9'].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleCalcDigit(d)}
+                        className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#1A1D1F] font-mono-tabular font-bold text-xl cursor-pointer"
+                      >
+                        {d}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => handleCalcOperator('-')}
+                      className="h-12 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-mono-tabular font-bold text-xl cursor-pointer"
+                    >
+                      −
+                    </button>
+
+                    {['4', '5', '6'].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleCalcDigit(d)}
+                        className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#1A1D1F] font-mono-tabular font-bold text-xl cursor-pointer"
+                      >
+                        {d}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => handleCalcOperator('+')}
+                      className="h-12 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-mono-tabular font-bold text-xl cursor-pointer"
+                    >
+                      +
+                    </button>
+
+                    <div className="col-span-3 grid grid-cols-3 gap-2">
+                      {['1', '2', '3'].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => handleCalcDigit(d)}
+                          className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#1A1D1F] font-mono-tabular font-bold text-xl cursor-pointer"
+                        >
+                          {d}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => handleCalcDigit('0')}
+                        className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#1A1D1F] font-mono-tabular font-bold text-xl cursor-pointer"
+                      >
+                        0
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCalcDigit('00')}
+                        className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#1A1D1F] font-mono-tabular font-bold text-lg cursor-pointer"
+                      >
+                        00
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCalcDigit('.')}
+                        className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#1A1D1F] font-mono-tabular font-bold text-xl cursor-pointer"
+                      >
+                        .
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCalcEquals}
+                      className="row-span-2 h-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-mono-tabular font-black text-2xl shadow-xs cursor-pointer flex items-center justify-center"
+                    >
+                      =
+                    </button>
+                  </div>
                 </div>
               )}
             </>
           )}
         </div>
+
+        {/* Pinned Bottom Action Footer - Always visible directly without scrolling */}
+        {!completedTx && (
+          <div className="shrink-0 p-2.5 sm:p-3 bg-white border-t border-slate-200 shadow-md">
+            {method === 'promptpay' && (
+              <button
+                type="button"
+                onClick={handleConfirmPromptPay}
+                className="w-full h-12 sm:h-13 px-3 sm:px-4 rounded-xl bg-[#00B14F] hover:bg-[#009944] active:scale-[0.99] text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all select-none"
+              >
+                <CheckCircle2 className="w-5 h-5 stroke-[2.4] shrink-0" />
+                <span className="whitespace-nowrap text-center">
+                  {currentTotal > 0
+                    ? 'ยืนยันได้รับเงิน QR พร้อมเพย์แล้ว'
+                    : 'ระบุยอดรับโอนเพื่อบันทึกบิล'}
+                </span>
+              </button>
+            )}
+
+            {method === 'cash' && (
+              <button
+                type="button"
+                disabled={currentTotal <= 0 || cashShort}
+                onClick={handleConfirmCash}
+                className="w-full h-12 sm:h-13 px-3 sm:px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 active:scale-[0.99] text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all select-none"
+              >
+                <CheckCircle2 className="w-5 h-5 stroke-[2.4] shrink-0" />
+                <span className="whitespace-nowrap text-center">ยืนยันรับเงินสด · {formatBaht(currentTotal)}</span>
+              </button>
+            )}
+
+            {method === 'split' && (
+              <button
+                type="button"
+                disabled={!splitCashValid}
+                onClick={handleConfirmSplit}
+                className="w-full h-12 sm:h-13 px-3 sm:px-4 rounded-xl bg-[#00B14F] hover:bg-[#009944] disabled:opacity-45 active:scale-[0.99] text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all select-none"
+              >
+                <CheckCircle2 className="w-5 h-5 stroke-[2.4] shrink-0" />
+                <span className="whitespace-nowrap text-center">
+                  ยืนยันรับเงินสด {formatBaht(splitCashVal)} + QR {formatBaht(splitQrRemaining)}
+                </span>
+              </button>
+            )}
+
+            {method === 'calculator' && (
+              <button
+                type="button"
+                onClick={() => setMethod(lastPaymentMethod)}
+                className="w-full h-12 sm:h-13 px-3 sm:px-4 rounded-xl bg-[#00B14F] hover:bg-[#009944] active:scale-[0.99] text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all select-none"
+              >
+                <CheckCircle2 className="w-5 h-5 stroke-[2.4] shrink-0" />
+                <span className="whitespace-nowrap text-center">
+                  กลับหน้าชำระเงิน ({getPaymentMethodLabel(lastPaymentMethod)})
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
