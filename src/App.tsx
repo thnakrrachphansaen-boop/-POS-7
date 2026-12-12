@@ -13,7 +13,6 @@ import {
   ReceiptText,
   Settings,
   Split,
-  User,
 } from 'lucide-react';
 import {BlankLabelStudio} from './components/BlankLabelStudio';
 import {HistoryView} from './components/HistoryView';
@@ -411,7 +410,7 @@ export default function App() {
             <div className="max-w-7xl mx-auto px-3 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-4">
               {/* Left Side: Logo in Defined Frame + Driver & Vehicle Info */}
               <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-[52%] md:max-w-xs shrink-0">
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl border border-slate-200/90 bg-slate-50 shadow-xs flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl border border-slate-200/90 bg-[#0B2748] shadow-xs flex items-center justify-center overflow-hidden shrink-0">
                   {settings.headerLogoDataUrl ? (
                     <img
                       src={settings.headerLogoDataUrl}
@@ -419,9 +418,11 @@ export default function App() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 text-[#00B14F]">
-                      <User className="w-5 h-5" />
-                    </div>
+                    <img
+                      src="/pwa-192x192.png"
+                      alt="Driver POS"
+                      className="w-full h-full object-cover"
+                    />
                   )}
                 </div>
 
