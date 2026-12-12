@@ -42,7 +42,6 @@ import {
 import {inferVideoMimeType} from './utils/videoSource';
 
 const SETTINGS_STORAGE_KEY = 'grab_driver_pos_settings_v4';
-const SCOOPY_PREFILL_FLAG_KEY = 'grab_driver_pos_scoopy_prefill_v1';
 const MEDIA_STORAGE_KEY = 'grab_driver_pos_media_v3';
 const MEDIA_MULTIPRESET_MIGRATION_KEY = 'grab_driver_pos_multipreset_init_v1';
 const HISTORY_STORAGE_KEY = 'smart_pos_history_v1';
@@ -52,11 +51,11 @@ const DEFAULT_SETTINGS: StoreSettings = {
   welcomeTitle: 'ยินดีต้อนรับ',
   welcomeSubtitle: 'ขอบคุณที่ใช้บริการ',
   headerLogoDataUrl: '',
-  driverName: 'ธนากร ราชพันแสน',
-  driverSubInfo: 'Scoopy-i',
+  driverName: '',
+  driverSubInfo: '',
   footerText: 'ขอบคุณที่ใช้บริการ',
-  promptPayId: '0812345678',
-  promptPayAccountName: 'บัญชีรับเงินพร้อมเพย์',
+  promptPayId: '',
+  promptPayAccountName: '',
   soundEnabled: true,
   floatingQrButtonEnabled: true,
   floatingQrButtonAction: 'promptpay',
@@ -147,19 +146,8 @@ function loadInitialMedia(): MediaSettings {
 }
 
 function loadInitialSettings(): StoreSettings {
-  const loaded = loadFromStorage(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS);
-  try {
-    const prefilled = localStorage.getItem(SCOOPY_PREFILL_FLAG_KEY);
-    if (!prefilled) {
-      localStorage.setItem(SCOOPY_PREFILL_FLAG_KEY, '1');
-      if (!loaded.driverSubInfo?.trim()) {
-        return {...loaded, driverSubInfo: 'Scoopy-i'};
-      }
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return loaded;
+  // Keep previously saved user settings, but never prefill personal driver or vehicle data.
+  return loadFromStorage(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS);
 }
 
 const TAB_TITLES: Record<TabId, string> = {
